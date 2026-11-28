@@ -1,3 +1,11 @@
+# 28/11/2026 — Mốc đầu vào dự báo lưu tại bảng BCTC
+
+- Migration `V20261128_02__statement_forecast_availability.sql` thêm `forecast_available_at` và `forecast_availability_source` vào `financial_statements`. Áp dụng migration trước khi chạy bản Java mới trên mỗi DB.
+- PostgreSQL điền mốc khi build ghi BCTC và khi nguồn ngày thay đổi. Ưu tiên `published_at`. Khi thiếu, dùng `created_at` nếu cách cuối kỳ tối đa 90 ngày theo giờ Việt Nam, còn lại dùng ngày cuối kỳ. Java đọc mốc đã lưu để lọc theo ngày chốt. Chế độ nghiêm ngặt vẫn yêu cầu ngày công bố và kiểm tra thời điểm nhập như trước.
+- Migration đã áp dụng trên DB nghiệp vụ. Kiểm tra sau commit xác nhận đủ mốc cho 17.736 dòng, gồm 252 mốc ngày nhập và 17.484 mốc cuối kỳ. Đối chiếu dấu vân tay toàn bộ các trường có sẵn xác nhận các giá trị cũ giữ nguyên. Lần chạy lặp trên bản sao không ghi lại dòng nào.
+- Ba ca tích hợp PostgreSQL cô lập đạt: ranh giới ngày 90/91, ghi ngày công bố có bằng chứng và đọc mốc trong đầu vào dự báo, gọi Python đang chạy để lấy bảng cân đối FPT quý 3/2026 từ VNDirect (HTTP 200), qua sáu luật validation, tạo version và build thành công. Ca kiểm tra đầu vào dựng context, không gọi Gemini. Bộ kiểm thử theo CI có 263 ca đạt và 36 ca bỏ qua theo điều kiện.
+- `published_at` còn trống trên 17.736 dòng do chưa có ngày công bố đã đối chiếu. View huấn luyện và code Local AI giữ nguyên. Java chưa triển khai lên server.
+
 # 28/11/2026 — Bỏ mã truy vết khỏi kết quả AI công khai
 
 - API kịch bản tài chính và phân tích tin bỏ ID kết quả, ID chứng khoán trong kịch bản và các trường ID lồng trong JSON AI. Tham chiếu UUID hoặc mã nguồn như `FSI:`, `PRICE:`, `METRIC:`, `MACRO:` trong văn bản được thay bằng mô tả chung. Số thập phân vẫn trả dưới dạng chuỗi.

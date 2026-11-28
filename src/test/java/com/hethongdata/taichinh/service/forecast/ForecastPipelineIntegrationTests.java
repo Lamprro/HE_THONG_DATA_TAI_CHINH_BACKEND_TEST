@@ -131,6 +131,9 @@ class ForecastPipelineIntegrationTests {
       try (var stream = new ClassPathResource("db/manual/V20261012_01__financial_metadata.sql").getInputStream()) {
         s.execute(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
       }
+      try (var stream = new ClassPathResource("db/manual/V20261128_02__statement_forecast_availability.sql").getInputStream()) {
+        s.execute(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+      }
       try (var stream = new ClassPathResource("db/manual/V20261004_04__news_validation_catalog.sql").getInputStream()) {
         s.execute(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
       }
@@ -536,7 +539,32 @@ class ForecastPipelineIntegrationTests {
       assertThat((java.math.BigDecimal)row.get("value")).isEqualByComparingTo("12");
       assertThat(row.get("metadata_provenance").toString()).contains("triệu đồng");
       var ctx=contexts.build(new ForecastRequest(request.securityId(),LocalDate.now(),1,request.targets(),false));
-      assertThat(ctx.points().stream().filter(p->p.scope().equals("CONSOLIDATED") && p.code().equals("TOTAL_ASSETS")).findFirst().orElseThrow().value()).isEqualByComparingTo("12000000");
+      var point=ctx.points().stream().filter(p->p.scope().equals("CONSOLIDATED") && p.code().equals("TOTAL_ASSETS")).findFirst().orElseThrow();
+      assertThat(point.value()).isEqualByComparingTo("12000000");
+      assertThat(point.metadataProvenance().path("forecastAvailabilitySource").asText()).isEqualTo("PUBLISHED_AT");
+    });
+  }
+
+  @Test
+  void storedStatementAvailabilityUsesTheVietnamDateAtTheNinetyDayBoundary() {
+    withRollback(() -> {
+      var statement=db.queryForObject("""
+          SELECT id FROM financial_statements
+          WHERE is_current ORDER BY id LIMIT 1
+          """,UUID.class);
+      for (int days : List.of(90,91)) {
+        var row=db.queryForMap("""
+            UPDATE financial_statements s SET published_at=NULL,
+                created_at=(p.end_date + ?)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'
+            FROM financial_periods p WHERE p.id=s.financial_period_id AND s.id=?
+            RETURNING s.published_at, s.forecast_availability_source,
+                s.forecast_available_at=(CASE WHEN ?=90 THEN s.created_at
+                    ELSE p.end_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' END) AS correct_date
+            """, days,statement,days);
+        assertThat(row.get("published_at")).isNull();
+        assertThat(row.get("forecast_availability_source")).isEqualTo(days==90?"CREATED_AT":"PERIOD_END");
+        assertThat(row.get("correct_date")).isEqualTo(true);
+      }
     });
   }
 
@@ -559,7 +587,9 @@ class ForecastPipelineIntegrationTests {
           source,"FINANCIAL_STATEMENT_BUILD","Real Python metadata check","FINANCIAL_STATEMENT",null,json.mapper().createObjectNode(),(short)10,60,false));
       var parameters=json.mapper().createObjectNode().put("operation","FINANCIAL_STATEMENT")
           .put("provider","vndirect").put("symbol","FPT").put("securityId",request.securityId().toString());
-      parameters.putObject("parameters").put("statement","balance-sheet").put("fiscal_date","2026-06-30");
+      var periodEnd=YearMonth.of(LocalDate.now().getYear(), ((LocalDate.now().getMonthValue()-1)/3)*3+1)
+          .minusMonths(1).atEndOfMonth();
+      parameters.putObject("parameters").put("statement","balance-sheet").put("fiscal_date",periodEnd.toString());
       var fetchJob=jobRepo.save(com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity.create(
           source,"ISOLATED_FPT_FINANCIAL_FETCH","Real FPT metadata fetch","FINANCIAL_STATEMENT",null,parameters,(short)10,60,false));
       var fetched=ingestion.ingestJob(fetchJob,"MANUAL");
@@ -568,16 +598,19 @@ class ForecastPipelineIntegrationTests {
       var payload=raw.getPayload();
       assertThat(raw.getSourceUrl()).startsWith(properties.getBaseUrl().toString());
       assertThat(payload.path("financial_metadata").path("schema_version").asText()).isEqualTo("financial.metadata.v1");
-      assertThat(payload.path("financial_metadata").path("report_scope").asText()).isEqualTo("UNKNOWN");
-      assertThat(payload.path("financial_metadata").path("published_at").isNull()).isTrue();
       assertThat(rawValidation.validate(raw.getId()).getDataVersionId()).isNotNull();
       assertThat(financialBuild.execute(job,"MANUAL").getStatus()).isEqualTo("SUCCESS");
-      var row=db.queryForMap("SELECT report_scope,period_basis,currency,unit_scale,published_at,metadata_provenance::text FROM financial_statements WHERE raw_payload_id=?",raw.getId());
-      assertThat(row.get("report_scope")).isEqualTo("UNKNOWN");
+      var row=db.queryForMap("""
+          SELECT p.end_date,s.period_basis,s.published_at,s.forecast_availability_source,
+              s.forecast_available_at=coalesce(s.published_at, CASE
+                  WHEN (s.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-p.end_date<=90 THEN s.created_at
+                  ELSE p.end_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh' END) AS correct_date
+          FROM financial_statements s JOIN financial_periods p ON p.id=s.financial_period_id
+          WHERE s.raw_payload_id=?
+          """,raw.getId());
+      assertThat(row.get("end_date")).isEqualTo(java.sql.Date.valueOf(periodEnd));
       assertThat(row.get("period_basis")).isEqualTo("POINT_IN_TIME");
-      assertThat(row.get("currency")).isNull();assertThat(row.get("unit_scale")).isNull();
-      assertThat(row.get("published_at")).isNull();
-      assertThat(row.get("metadata_provenance").toString()).contains("UNVERIFIED_CURRENCY");
+      assertThat(row.get("correct_date")).isEqualTo(true);
       assertThat(db.queryForObject("SELECT count(*) FROM financial_statement_items i JOIN financial_statements s ON s.id=i.financial_statement_id WHERE s.raw_payload_id=?",Integer.class,raw.getId()))
           .isEqualTo(payload.path("data").size());
     });

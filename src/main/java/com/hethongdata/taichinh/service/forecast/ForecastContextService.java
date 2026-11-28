@@ -44,7 +44,6 @@ public class ForecastContextService {
   private final FinancialRatioCalculator calculator;
   private final MarketPricePayloadParser priceParser;
   private final int yearlyMonths, quarterlyMonths, monthlyMonths, dailyDays;
-  private final int recentStatementDays;
   private final boolean strictStatementDates;
 
   public ForecastContextService(
@@ -57,10 +56,7 @@ public class ForecastContextService {
       @Value("${financial.forecast.macro.max-age.quarterly-months:9}") int quarterlyMonths,
       @Value("${financial.forecast.macro.max-age.monthly-months:4}") int monthlyMonths,
       @Value("${financial.forecast.macro.max-age.daily-days:15}") int dailyDays,
-      @Value("${financial.forecast.statement.recent-days:90}") int recentStatementDays,
       @Value("${financial.forecast.statement.strict-publication:false}") boolean strictStatementDates) {
-    if (recentStatementDays < 1) throw new IllegalArgumentException("Statement recent-days must be positive");
-    this.recentStatementDays = recentStatementDays;
     this.strictStatementDates = strictStatementDates;
     if (yearlyMonths < 1 || quarterlyMonths < 1 || monthlyMonths < 1 || dailyDays < 1)
       throw new IllegalArgumentException("Macro freshness thresholds must be positive");
@@ -96,7 +92,7 @@ public class ForecastContextService {
     LocalDate start = request.asOfDate().minusYears(5);
     LocalDate targetDate = resolveTargetDate(request.asOfDate(), request.horizonQuarters(), request.forecastPeriodEnd());
     var rawStatementItems = repo.findStatementItemSourcePoints(
-        company, request.securityId(), start, request.asOfDate(), cutoff, recentStatementDays, strictStatementDates);
+        company, request.securityId(), start, request.asOfDate(), cutoff, strictStatementDates);
     var points = new ArrayList<SourcePoint>();
     for (var r : rawStatementItems) {
       String id = r.get("id").toString();

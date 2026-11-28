@@ -125,6 +125,7 @@ public class FinancialStatementBuildPersistenceService {
                                     draft.metadata().publishedAt(),
                                     revisionNo);
             statement.applyMetadata(draft.metadata());
+            // PostgreSQL records forecast availability when this statement is inserted.
             statement = statements.save(statement);
             for (FinancialStatementBuildService.ItemDraft item : draft.items()) {
                 items.save(

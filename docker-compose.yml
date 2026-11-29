@@ -11,6 +11,9 @@ services:
       - "host.docker.internal:host-gateway"
     env_file:
       - /home/mai-van-nam/app-config/.env
+    networks:
+      - default
+      - python
     environment:
       FINANCIAL_JWT_SECRET: ${FINANCIAL_JWT_SECRET:?JWT signing key is required for deployment}
     entrypoint:
@@ -58,3 +61,8 @@ services:
 
 volumes:
   financial_data_redis:
+
+networks:
+  python:
+    external: true
+    name: ${PYTHON_SERVICE_NETWORK:-financial-data-python_default}

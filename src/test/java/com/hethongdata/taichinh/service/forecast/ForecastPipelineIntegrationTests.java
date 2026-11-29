@@ -176,6 +176,9 @@ class ForecastPipelineIntegrationTests {
   @Autowired FinancialForecastService service;
   @Autowired ForecastRunStore store;
   @Autowired TestRestTemplate http;
+  @Autowired com.hethongdata.taichinh.integration.python.PythonFinancialDataProperties pythonProperties;
+  @Autowired @org.springframework.beans.factory.annotation.Qualifier("pythonFinancialRestClient")
+  org.springframework.web.client.RestClient pythonClient;
   @MockitoBean LlmGateway gateway;
   @MockitoBean com.hethongdata.taichinh.application.port.ExternalFinancialDataPort external;
   @Autowired com.hethongdata.taichinh.service.news.NewsWorkflowService news;
@@ -571,11 +574,8 @@ class ForecastPipelineIntegrationTests {
   @Test
   @EnabledIfEnvironmentVariable(named="LIVE_P06",matches="1")
   void realDeployedPythonMetadataPassesTheExistingFinancialPipeline() {
-    var properties=new com.hethongdata.taichinh.integration.python.PythonFinancialDataProperties();
-    var factory=new org.springframework.http.client.SimpleClientHttpRequestFactory();
-    factory.setConnectTimeout(properties.getConnectTimeout());factory.setReadTimeout(properties.getReadTimeout());
     var adapter=new com.hethongdata.taichinh.integration.python.PythonExternalFinancialDataAdapter(
-        org.springframework.web.client.RestClient.builder().requestFactory(factory).build(),properties,
+        pythonClient,pythonProperties,
         new com.hethongdata.taichinh.integration.python.SensitiveHeaderSanitizer());
     // Forward the production port to the real adapter. No synthetic response is returned here.
     when(external.resolveUri(any())).thenAnswer(i->adapter.resolveUri(i.getArgument(0)));
@@ -596,7 +596,7 @@ class ForecastPipelineIntegrationTests {
       assertThat(fetched.getStatus()).isEqualTo("SUCCESS");
       var raw=rawRepo.findById(fetched.getRawPayloadId()).orElseThrow();
       var payload=raw.getPayload();
-      assertThat(raw.getSourceUrl()).startsWith(properties.getBaseUrl().toString());
+      assertThat(raw.getSourceUrl()).startsWith(pythonProperties.getBaseUrl().toString());
       assertThat(payload.path("financial_metadata").path("schema_version").asText()).isEqualTo("financial.metadata.v1");
       assertThat(rawValidation.validate(raw.getId()).getDataVersionId()).isNotNull();
       assertThat(financialBuild.execute(job,"MANUAL").getStatus()).isEqualTo("SUCCESS");

@@ -8,7 +8,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "financial.python-service")
 public class PythonFinancialDataProperties {
 
-    private URI baseUrl = URI.create("https://he-thong-data-tai-chinh-test.vercel.app");
+    private URI baseUrl;
     private Duration connectTimeout = Duration.ofSeconds(5);
     private Duration readTimeout = Duration.ofSeconds(45);
     private String apiToken = "";

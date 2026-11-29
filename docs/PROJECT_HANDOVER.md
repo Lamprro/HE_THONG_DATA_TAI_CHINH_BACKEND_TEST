@@ -1,3 +1,11 @@
+# 29/11/2026 — Java gọi Python qua mạng Docker
+
+- Java đọc `PYTHON_SERVICE_URL` từ môi trường. Mặc định là `http://financial-data-python:8000`. `PYTHON_SERVICE_TOKEN` được gửi dưới dạng Bearer khi có cấu hình.
+- Trên Linux, đặt hai biến trong `/home/mai-van-nam/app-config/.env` của Java. Python phải chạy với cùng token trong `.env` của repo Python. Không đưa token lên GitHub.
+- Compose của Java giữ mạng mặc định để dùng Redis và tham gia mạng Docker đã có của Python. Khởi động Python trước. Mặc định Java tham gia `financial-data-python_default`. Nếu Python dùng tên project khác, đặt GitHub Actions Variable `PYTHON_SERVICE_NETWORK` thành tên mạng thực tế. Khi chạy Compose thủ công, xuất biến này trong shell.
+- Workflow `Deploy Spring Boot` chạy thủ công. Sau khi triển khai, kiểm tra `http://financial-data-python:8000/api/v1/health` từ container `springboot-app` và xác nhận một request lấy dữ liệu từ backend Java.
+- Build và bộ kiểm thử theo cấu hình CI đạt. Bài kiểm thử HTTP local xác nhận Java dùng URL cấu hình và gửi đúng Bearer token thử. Hai file Compose đã được kiểm tra cấu trúc. Kết nối qua mạng Docker trên máy Linux chưa được nghiệm thu.
+
 # 28/11/2026 — Mốc đầu vào dự báo lưu tại bảng BCTC
 
 - Migration `V20261128_02__statement_forecast_availability.sql` thêm `forecast_available_at` và `forecast_availability_source` vào `financial_statements`. Áp dụng migration trước khi chạy bản Java mới trên mỗi DB.

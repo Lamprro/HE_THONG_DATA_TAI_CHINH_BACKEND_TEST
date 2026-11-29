@@ -6,7 +6,7 @@ spring.datasource.driver-class-name=org.postgresql.Driver
 spring.datasource.hikari.connection-timeout=5000
 
 # External financial data service used by Phase 1 raw ingestion.
-financial.python-service.base-url=https://he-thong-data-tai-chinh-test.vercel.app
+financial.python-service.base-url=${PYTHON_SERVICE_URL:http://127.0.0.1:8000}
 financial.python-service.connect-timeout=5s
 financial.python-service.read-timeout=45s
 

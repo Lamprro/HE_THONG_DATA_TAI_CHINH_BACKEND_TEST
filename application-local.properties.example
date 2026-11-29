@@ -7,8 +7,8 @@ spring.datasource.hikari.connection-timeout=5000
 
 # External financial data service used by Phase 1 raw ingestion.
 financial.python-service.base-url=${PYTHON_SERVICE_URL:http://127.0.0.1:8000}
-financial.python-service.connect-timeout=5s
-financial.python-service.read-timeout=45s
+financial.python-service.connect-timeout=${PYTHON_SERVICE_CONNECT_TIMEOUT:5s}
+financial.python-service.read-timeout=${PYTHON_SERVICE_READ_TIMEOUT:45s}
 
 # Raw bodies remain hidden from diagnostic APIs unless explicitly enabled locally.
 financial.raw-diagnostics.include-body-enabled=false

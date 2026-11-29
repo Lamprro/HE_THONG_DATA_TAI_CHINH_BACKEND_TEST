@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -31,11 +32,14 @@ class PythonFinancialDataConfigurationTests {
                     .withInitializer(new ConfigDataApplicationContextInitializer())
                     .withUserConfiguration(PythonFinancialDataConfiguration.class)
                     .withBean(RestClient.Builder.class, RestClient::builder)
-                    .withPropertyValues("PYTHON_SERVICE_URL=" + url, "PYTHON_SERVICE_TOKEN=" + token)
+                    .withPropertyValues("PYTHON_SERVICE_URL=" + url, "PYTHON_SERVICE_TOKEN=" + token,
+                            "PYTHON_SERVICE_CONNECT_TIMEOUT=3s", "PYTHON_SERVICE_READ_TIMEOUT=12s")
                     .run(context -> {
                         assertThat(context).hasNotFailed();
-                        assertThat(context.getBean(PythonFinancialDataProperties.class).getBaseUrl())
-                                .isEqualTo(URI.create(url));
+                        var properties = context.getBean(PythonFinancialDataProperties.class);
+                        assertThat(properties.getBaseUrl()).isEqualTo(URI.create(url));
+                        assertThat(properties.getConnectTimeout()).isEqualTo(Duration.ofSeconds(3));
+                        assertThat(properties.getReadTimeout()).isEqualTo(Duration.ofSeconds(12));
                         String response = context.getBean(RestClient.class).get().uri("/api/v1/health")
                                 .retrieve().body(String.class);
                         assertThat(response).isEqualTo("Bearer " + token);

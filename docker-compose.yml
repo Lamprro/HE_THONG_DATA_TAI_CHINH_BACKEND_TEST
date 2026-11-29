@@ -20,6 +20,8 @@ services:
       - /bin/sh
       - -ec
       - |
+        : "$${PYTHON_SERVICE_URL:?Set PYTHON_SERVICE_URL in server .env}"
+        : "$${PYTHON_SERVICE_TOKEN:?Set PYTHON_SERVICE_TOKEN in server .env}"
         export SPRING_DATA_REDIS_HOST="$${REDIS_HOST:-$${SPRING_DATA_REDIS_HOST:-redis}}"
         export SPRING_DATA_REDIS_PORT="$${REDIS_PORT:-$${SPRING_DATA_REDIS_PORT:-6379}}"
         export SPRING_DATA_REDIS_PASSWORD="$${REDIS_PASSWORD:-$${SPRING_DATA_REDIS_PASSWORD:?Set REDIS_PASSWORD in server .env}}"
@@ -65,4 +67,4 @@ volumes:
 networks:
   python:
     external: true
-    name: ${PYTHON_SERVICE_NETWORK:-financial-data-python_default}
+    name: ${PYTHON_SERVICE_NETWORK:?Set PYTHON_SERVICE_NETWORK in server .env}

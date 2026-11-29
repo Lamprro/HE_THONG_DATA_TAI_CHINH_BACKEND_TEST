@@ -1,8 +1,17 @@
 # 29/11/2026 — Java gọi Python qua mạng Docker
 
-- Java đọc `PYTHON_SERVICE_URL` từ môi trường. Mặc định là `http://financial-data-python:8000`. `PYTHON_SERVICE_TOKEN` được gửi dưới dạng Bearer khi có cấu hình.
-- Trên Linux, đặt hai biến trong `/home/mai-van-nam/app-config/.env` của Java. Python phải chạy với cùng token trong `.env` của repo Python. Không đưa token lên GitHub.
-- Compose của Java giữ mạng mặc định để dùng Redis và tham gia mạng Docker đã có của Python. Khởi động Python trước. Mặc định Java tham gia `financial-data-python_default`. Nếu Python dùng tên project khác, đặt GitHub Actions Variable `PYTHON_SERVICE_NETWORK` thành tên mạng thực tế. Khi chạy Compose thủ công, xuất biến này trong shell.
+- Trên Linux, khai báo các biến tích hợp Python trong `/home/mai-van-nam/app-config/.env` của Java. Python phải chạy với cùng token trong `.env` của repo Python. Workflow truyền file này cho Compose để đọc tên mạng, đồng thời Compose nạp file vào container Java. Không đưa token lên GitHub.
+
+  ```dotenv
+  PYTHON_SERVICE_URL=http://financial-data-python:8000
+  PYTHON_SERVICE_TOKEN=<chuoi-64-ky-tu>
+  PYTHON_SERVICE_NETWORK=financial-data-python_default
+  PYTHON_SERVICE_CONNECT_TIMEOUT=5s
+  PYTHON_SERVICE_READ_TIMEOUT=45s
+  ```
+
+- URL, token và tên mạng là bắt buộc khi chạy Docker Compose. Hai timeout có mặc định như trên. Nếu Python dùng tên Compose project khác, dùng tên mạng thực tế. Khởi động Python trước. Nếu chạy Compose Java thủ công, thêm `--env-file /home/mai-van-nam/app-config/.env` như workflow.
+- Khi chạy Java trực tiếp trên máy phát triển, địa chỉ mặc định là `http://127.0.0.1:8000` và có thể cấu hình qua cùng biến.
 - Workflow `Deploy Spring Boot` chạy thủ công. Sau khi triển khai, kiểm tra `http://financial-data-python:8000/api/v1/health` từ container `springboot-app` và xác nhận một request lấy dữ liệu từ backend Java.
 - Build và bộ kiểm thử theo cấu hình CI đạt. Bài kiểm thử HTTP local xác nhận Java dùng URL cấu hình và gửi đúng Bearer token thử. Hai file Compose đã được kiểm tra cấu trúc. Kết nối qua mạng Docker trên máy Linux chưa được nghiệm thu.
 

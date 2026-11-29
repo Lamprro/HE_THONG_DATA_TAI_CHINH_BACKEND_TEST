@@ -14,7 +14,7 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 20
     env:
-      PYTHON_SERVICE_NETWORK: ${{ vars.PYTHON_SERVICE_NETWORK }}
+      APP_ENV_FILE: /home/mai-van-nam/app-config/.env
 
     steps:
       - name: Checkout Code
@@ -34,8 +34,8 @@ jobs:
           # Keep the server's Docker/Maven cache between deployments.
           # The changed service is recreated by compose without taking the
           # whole project down first.
-          docker compose build --build-arg APP_BUILD_COMMIT="$GITHUB_SHA"
-          docker compose up -d --remove-orphans
+          docker compose --env-file "$APP_ENV_FILE" build --build-arg APP_BUILD_COMMIT="$GITHUB_SHA"
+          docker compose --env-file "$APP_ENV_FILE" up -d --remove-orphans
 
           # Fail the workflow if the newly started API never becomes healthy.
           for attempt in $(seq 1 30); do
@@ -44,7 +44,7 @@ jobs:
               break
             fi
             if [ "$attempt" -eq 30 ]; then
-              docker compose logs --tail=120 app
+              docker compose --env-file "$APP_ENV_FILE" logs --tail=120 app
               exit 1
             fi
             sleep 2
@@ -67,4 +67,4 @@ jobs:
         if: always()
         env:
           FINANCIAL_JWT_SECRET: ${{ secrets.FINANCIAL_JWT_SECRET }}
-        run: docker compose ps
+        run: docker compose --env-file "$APP_ENV_FILE" ps

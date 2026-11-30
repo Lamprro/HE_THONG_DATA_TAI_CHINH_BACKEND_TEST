@@ -183,6 +183,13 @@ class AdminConsoleHttpTests {
                 .andExpect(jsonPath("$.validation[0].validation_target").value("RAW"))
                 .andExpect(jsonPath("$.validation[0].result_status").value("FAIL"));
 
+        var inspection = new RunInspection(input, input, List.of(), List.of(), List.of(), List.of(),
+                new StorageOutcome("market_prices", id, "RUN-1", "ACTIVATED", 0, 14, 0, 0, 14L, "Skipped 14", "VNM", List.of(), 14, List.of(), java.util.Map.of()));
+        when(reads.inspectRun(id)).thenReturn(inspection);
+        mvc.perform(get(base + "/runs/" + id).header("Authorization", OPERATOR)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.storageOutcome.outputTable").value("market_prices"))
+                .andExpect(jsonPath("$.storageOutcome.skippedCount").value(14));
+
     }
 
     @Test

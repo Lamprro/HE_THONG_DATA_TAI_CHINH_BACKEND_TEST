@@ -71,16 +71,24 @@ public class MarketPriceWorkflowPersistenceService {
             throw new IllegalStateException("Data version MARKET_PRICE chứa loại payload không phù hợp");
         }
         int inserted = 0, updated = 0, fetched = 0, skipped = 0;
+        int skippedSameSource = 0, skippedDuplicateSource = 0, skippedStale = 0;
+        var symbols = new java.util.LinkedHashSet<String>();
+        var intervals = new java.util.LinkedHashSet<String>();
         Map<Long, DataSourceEntity> sourceCache = new HashMap<>();
         var touchedSecurities=new java.util.HashSet<UUID>();
         for (RawPayloadEntity raw : payloads) {
             var batch = parser.parse(raw.getPayload(), raw.getEntityType(),
                     raw.getSourceSymbol(), raw.getFetchedAt());
+            symbols.add(batch.symbol());
+            batch.rows().forEach(row -> intervals.add(row.interval()));
             SecurityEntity security = lockedSecurity(raw, batch.symbol());
             touchedSecurities.add(security.getId());
             if (batch.rows().size() >= 100 && batch.rows().stream().allMatch(row -> "1d".equals(row.interval()))) {
                 int[] counts = buildDailyBatch(raw, version, security.getId(), batch.rows());
                 fetched += batch.rows().size(); inserted += counts[0]; updated += counts[1]; skipped += counts[2];
+                skippedSameSource += counts[3];
+                skippedDuplicateSource += counts[4];
+                skippedStale += counts[5];
                 continue;
             }
             for (var row : batch.rows()) {
@@ -91,6 +99,7 @@ public class MarketPriceWorkflowPersistenceService {
                         && duplicateDailyClose(raw, row,
                         prices.findBucketForUpdate(security.getId(), storageTimestamp, row.interval()), sourceCache)) {
                     skipped++;
+                    skippedDuplicateSource++;
                     continue;
                 }
                 var existing = prices.findBySecurityIdAndPriceTimestampAndIntervalCodeAndDataSourceId(
@@ -102,6 +111,7 @@ public class MarketPriceWorkflowPersistenceService {
                             .orElse(false);
                     if (stale) {
                         skipped++;
+                        skippedStale++;
                     } else if (existing.get().applyCorrection(row.open(), row.high(), row.low(),
                             row.close(), row.adjustedClose(), row.referencePrice(),
                             row.ceilingPrice(), row.floorPrice(), row.volume(), row.tradingValue(),
@@ -111,6 +121,7 @@ public class MarketPriceWorkflowPersistenceService {
                         updated++;
                     } else {
                         skipped++;
+                        skippedSameSource++;
                     }
                 } else {
                     var created=MarketPriceEntity.create(security.getId(), storageTimestamp,
@@ -128,9 +139,19 @@ public class MarketPriceWorkflowPersistenceService {
             }
         }
         touchedSecurities.forEach(prices::linkKnownForeignObservations);
-        run.markWorkflowSuccess(mapper.valueToTree(Map.of(
-                "workflow", MarketPriceWorkflowService.WORKFLOW,
-                "sourceVersionId", versionId, "skipped", skipped)),
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("workflow", MarketPriceWorkflowService.WORKFLOW);
+        metadata.put("sourceVersionId", versionId);
+        metadata.put("skipped", skipped);
+        if (!symbols.isEmpty()) metadata.put("symbols", List.copyOf(symbols));
+        if (!intervals.isEmpty()) metadata.put("intervals", List.copyOf(intervals));
+        if (skipped > 0) {
+            metadata.put("skipBreakdown", Map.of(
+                    "identicalOrUnchanged", skippedSameSource,
+                    "lowerPrioritySource", skippedDuplicateSource,
+                    "staleObservation", skippedStale));
+        }
+        run.markWorkflowSuccess(mapper.valueToTree(metadata),
                 Instant.now(), fetched, inserted, updated);
         runs.save(run);
         version.markActivated();
@@ -198,11 +219,13 @@ public class MarketPriceWorkflowPersistenceService {
         Map<Long,DataSourceEntity> sourceCache=new HashMap<>();
         Map<UUID,Instant> fetchedCache=new HashMap<>();
         int inserted=0,updated=0,skipped=0;
+        int unchanged=0, duplicateSource=0, stale=0;
         for (var row:rows) {
             var bucket=buckets.computeIfAbsent(row.timestamp(),ignored->new java.util.ArrayList<>());
             if (version.getReviewedAt() == null && comparableClose(raw, row)
                     && duplicateDailyClose(raw, row, bucket, sourceCache)) {
                 skipped++;
+                duplicateSource++;
                 continue;
             }
             var sameSource=bucket.stream().filter(p->p.getDataSourceId().equals(raw.getDataSource().getId())).findFirst();
@@ -218,13 +241,19 @@ public class MarketPriceWorkflowPersistenceService {
                 var existing=sameSource.get();UUID priorRaw=existing.getRawPayloadId();
                 Instant previous=priorRaw==null?null:fetchedCache.computeIfAbsent(priorRaw,
                         id->rawPayloads.findById(id).map(RawPayloadEntity::getFetchedAt).orElse(Instant.MIN));
-                if (previous!=null && previous.isAfter(raw.getFetchedAt())) skipped++;
+                if (previous!=null && previous.isAfter(raw.getFetchedAt())) {
+                    skipped++;
+                    stale++;
+                }
                 else if (existing.applyCorrection(row.open(),row.high(),row.low(),row.close(),row.adjustedClose(),
                         row.referencePrice(),row.ceilingPrice(),row.floorPrice(),row.volume(),row.tradingValue(),
                         row.foreignBuyVolume(),row.foreignSellVolume(),raw.getId(),versionId)) {
                     annotateSource(existing, raw);
                     prices.saveAndFlush(existing);updated++;
-                } else skipped++;
+                } else {
+                    skipped++;
+                    unchanged++;
+                }
             }
             for (var p:bucket) sourceCache.computeIfAbsent(p.getDataSourceId(),this::source);
             var winner=bucket.stream().min(Comparator
@@ -239,7 +268,7 @@ public class MarketPriceWorkflowPersistenceService {
                 winner.setCanonical(true);prices.saveAndFlush(winner);
             }
         }
-        return new int[]{inserted,updated,skipped};
+        return new int[]{inserted,updated,skipped,unchanged,duplicateSource,stale};
     }
 
     private boolean comparableClose(RawPayloadEntity raw, MarketPricePayloadParser.PriceRow row) {
@@ -276,7 +305,7 @@ public class MarketPriceWorkflowPersistenceService {
             created.add(price);
         }
         int inserted = batchRepo.batchInsertMarketPrices(created);
-        return new int[]{inserted, 0, 0};
+        return new int[]{inserted, 0, 0, 0, 0, 0};
     }
 
     private Instant storageTimestamp(UUID securityId, Long sourceId,

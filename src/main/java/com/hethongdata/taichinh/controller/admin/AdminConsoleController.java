@@ -46,6 +46,7 @@ public class AdminConsoleController {
   }
 
   @GetMapping("/datasets") public List<Map<String,Object>> datasets() { return reads.tables(); }
+  @GetMapping("/runs/{runId}") public RunInspection runInspection(@PathVariable UUID runId) { return reads.inspectRun(runId); }
   @GetMapping("/data/{dataset}") public Map<String,Object> data(@PathVariable String dataset,
       @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size,
       @RequestParam(required=false) String search,@RequestParam(required=false) String runId,

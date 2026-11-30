@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.controller.admin;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.validation.ValidationExecutionResponse;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
 import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
@@ -17,6 +18,7 @@ import com.hethongdata.taichinh.service.validation.ValidationRuleCatalogService;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,6 +43,13 @@ public class ValidationAdminController {
 
     public record SourceReview(@NotNull Boolean accept, String reason) {}
 
+    public record RuleUpdateRequest(
+            String name,
+            String severity,
+            String description,
+            Boolean active,
+            JsonNode ruleConfig) {}
+
     public ValidationAdminController(
             ValidationJobService jobs,
             ValidationRuleCatalogService rules,
@@ -62,6 +71,18 @@ public class ValidationAdminController {
     @GetMapping("/rules")
     public List<ValidationRuleEntity> listRules() {
         return rules.list();
+    }
+
+    @PatchMapping("/rules/{ruleId}")
+    public ValidationRuleEntity updateRule(
+            @PathVariable Long ruleId, @RequestBody RuleUpdateRequest request) {
+        return rules.update(
+                ruleId,
+                request.name(),
+                request.severity(),
+                request.description(),
+                request.active(),
+                request.ruleConfig());
     }
 
     @PostMapping("/raw-payloads/{rawPayloadId}")

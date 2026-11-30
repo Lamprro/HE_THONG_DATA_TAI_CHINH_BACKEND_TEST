@@ -708,3 +708,20 @@ the two verified HOSE closure dates. Existing gaps 2021-12-10 and 2023-05-15 in 
 filled by validated CafeF single-day requests. Preserve source distinctions: close seams
 match, historical VN30 volume across CafeF/KBS does not. Services 8237/8239/8240/8242 stopped.
 See `INDEX_COLLECTION_REPORT.md` and `public-index-final-quality.json` in the evidence folder.
+
+## Admin run history — 30/11/2026
+
+Admin run detail links the source run, raw payloads, validation results, data versions and
+build runs. New writes and updates are counted from the build run. The target table preview
+shows rows currently linked to the version or source payload. Missing historical skip counts
+are returned as null. Stock-price builds record skip reasons for each execution path.
+
+Read-only PostgreSQL verification used the VNM build run
+`686ee5b8-d459-4fa2-8c4d-ea800bcf8f57`. Its source run stored one raw payload and had six
+passing validation results. The activated version currently owns zero rows. The recorded
+build counts are 14 processed, zero inserted, zero updated and 14 skipped. No ingestion,
+provider call or database write was triggered by this verification.
+
+The Java CI test selection passed Maven verify. The Admin production bundle, 15 frontend
+tests and all three browser suites passed with intercepted APIs. Production deployment and
+an end-to-end API rerun on the deployed backend remain to be verified after restart.

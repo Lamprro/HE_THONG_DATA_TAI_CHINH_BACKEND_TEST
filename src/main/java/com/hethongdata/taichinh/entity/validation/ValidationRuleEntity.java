@@ -105,4 +105,18 @@ public class ValidationRuleEntity {
         this.isActive = true;
         this.updatedAt = Instant.now();
     }
+
+    public void updateRule(
+            String name,
+            String severity,
+            String description,
+            Boolean isActive,
+            JsonNode ruleConfig) {
+        if (name != null && !name.isBlank()) this.name = name.trim();
+        if (severity != null && !severity.isBlank()) this.severity = severity.trim();
+        if (description != null) this.description = description.trim();
+        if (isActive != null) this.isActive = isActive;
+        if (ruleConfig != null) this.ruleConfig = ruleConfig;
+        this.updatedAt = Instant.now();
+    }
 }

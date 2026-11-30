@@ -69,7 +69,7 @@ public class MarketIndexWorkflowPersistenceService {
         if (payloads.size() != rawPayloads.countByIngestionRunId(version.getIngestionRunId())) {
             throw new IllegalStateException("Một data version chứa nhiều loại raw payload");
         }
-        int inserted = 0, updated = 0, fetched = 0;
+        int inserted = 0, updated = 0, fetched = 0, skipped = 0;
         for (RawPayloadEntity raw : payloads) {
             var batch = parser.prices(raw.getPayload(), raw.getSourceSymbol());
             // This master-row lock serializes concurrent writers before their first source-row insert.
@@ -88,6 +88,8 @@ public class MarketIndexWorkflowPersistenceService {
                                 bar.volume(), bar.tradingValue(), raw.getId(), version.getId());
                         prices.saveAndFlush(existing.get());
                         updated++;
+                    } else {
+                        skipped++;
                     }
                 } else {
                     prices.saveAndFlush(IndexPriceEntity.create(index.getId(), bar.timestamp(), bar.interval(),
@@ -99,7 +101,7 @@ public class MarketIndexWorkflowPersistenceService {
             }
         }
         run.markWorkflowSuccess(mapper.valueToTree(Map.of(
-                "workflow", "INDEX_PRICE_BUILD", "sourceVersionId", versionId)),
+                "workflow", "INDEX_PRICE_BUILD", "sourceVersionId", versionId, "skipped", skipped)),
                 Instant.now(), fetched, inserted, updated);
         runs.save(run);
         version.markActivated();

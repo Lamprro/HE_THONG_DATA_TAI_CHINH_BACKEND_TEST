@@ -67,4 +67,30 @@ public final class AdminConsoleDtos {
     public record ReviewReceipt(UUID id, UUID validationResultId, boolean validationStatusChanged) {}
 
     public record NewsCandidate(UUID articleId, String title, @JsonProperty("published_at") Instant publishedAt) {}
+
+    public record StorageOutcome(
+            String outputTable,
+            UUID versionId,
+            String versionCode,
+            String versionStatus,
+            long versionWrittenCount,
+            long fetchedCount,
+            long insertedCount,
+            long updatedCount,
+            Long skippedCount,
+            String skipReason,
+            String symbol,
+            List<JsonNode> writtenPreview,
+            long existingCount,
+            List<JsonNode> existingPreview,
+            Map<String, String> existingExactFilters) {}
+
+    public record RunInspection(
+            JsonNode clickedRun,
+            JsonNode sourceRun,
+            List<JsonNode> buildRuns,
+            List<JsonNode> rawPayloads,
+            List<JsonNode> validationResults,
+            List<JsonNode> versions,
+            StorageOutcome storageOutcome) {}
 }

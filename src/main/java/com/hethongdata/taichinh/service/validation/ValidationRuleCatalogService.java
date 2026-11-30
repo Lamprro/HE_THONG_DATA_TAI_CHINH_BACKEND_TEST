@@ -58,6 +58,26 @@ public class ValidationRuleCatalogService {
         return rules.findAll();
     }
 
+    @Transactional
+    public ValidationRuleEntity update(
+            Long ruleId,
+            String name,
+            String severity,
+            String description,
+            Boolean active,
+            JsonNode ruleConfig) {
+        ValidationRuleEntity entity = rules.findById(ruleId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy luật validation: " + ruleId));
+        if (severity != null && !severity.isBlank()
+                && !List.of("CRITICAL", "ERROR", "WARNING", "INFO").contains(severity.trim().toUpperCase())) {
+            throw new IllegalArgumentException("Severity phải thuộc CRITICAL, ERROR, WARNING hoặc INFO");
+        }
+        String normalizedSeverity = severity == null || severity.isBlank()
+                ? null : severity.trim().toUpperCase();
+        entity.updateRule(name, normalizedSeverity, description, active, ruleConfig);
+        return rules.save(entity);
+    }
+
     private JsonNode config(String json) {
         try {
             return objectMapper.readTree(json);

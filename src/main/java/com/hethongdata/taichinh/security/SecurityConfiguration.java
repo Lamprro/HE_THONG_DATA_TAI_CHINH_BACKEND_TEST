@@ -46,9 +46,12 @@ public class SecurityConfiguration {
         var paths = PathPatternRequestMatcher.withDefaults();
         var api = paths.matcher("/api/**");
         var login = paths.matcher(HttpMethod.POST, "/api/auth/login");
+        var register = paths.matcher(HttpMethod.POST, "/api/auth/register");
+        var me = paths.matcher(HttpMethod.GET, "/api/auth/me");
         var logout = paths.matcher(HttpMethod.POST, "/api/auth/logout");
         var health = paths.matcher("/api/health/**");
         var user = paths.matcher("/api/v1/**");
+        var userWatchlist = paths.matcher("/api/v1/watchlist/**");
         var docs = paths.matcher("/v3/api-docs/**");
         var bearer = new DefaultBearerTokenResolver();
         var roles = new JwtGrantedAuthoritiesConverter();
@@ -65,8 +68,8 @@ public class SecurityConfiguration {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers(login, health, user).permitAll()
-                        .requestMatchers(logout).authenticated()
+                        .requestMatchers(login, register, health, user).permitAll()
+                        .requestMatchers(logout, me).authenticated()
                         .requestMatchers(api, docs).hasRole("ADMIN")
                         .requestMatchers(paths.matcher("/webjars/swagger-ui/**"), paths.matcher("/admin-api-docs/**")).permitAll()
                         .anyRequest().denyAll())
@@ -74,8 +77,9 @@ public class SecurityConfiguration {
                         .accessDeniedHandler((request, response, error) -> securityError(response, json, 403)))
                 .oauth2ResourceServer(resource -> resource
                         .authenticationEntryPoint(denied)
-                        .bearerTokenResolver(request -> (api.matches(request) || docs.matches(request))
-                                && !login.matches(request) && !health.matches(request) && !user.matches(request) ? bearer.resolve(request) : null)
+                        .bearerTokenResolver(request -> ((api.matches(request) || docs.matches(request))
+                                && !login.matches(request) && !register.matches(request) && !health.matches(request)
+                                && (!user.matches(request) || userWatchlist.matches(request))) ? bearer.resolve(request) : null)
                         .jwt(jwt -> jwt.decoder(tokens).jwtAuthenticationConverter(authentication)))
                 .build();
     }
@@ -88,7 +92,7 @@ public class SecurityConfiguration {
         cors.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT, "ngrok-skip-browser-warning"));
         cors.setExposedHeaders(List.of(HttpHeaders.LOCATION, HttpHeaders.CONTENT_TYPE));
-        cors.setAllowCredentials(false);
+        cors.setAllowCredentials(true);
         cors.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);

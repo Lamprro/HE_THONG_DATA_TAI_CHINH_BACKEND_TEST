@@ -16,6 +16,10 @@ public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID>
     @EntityGraph(attributePaths = "role")
     List<AccountEntity> findTop2ByUsername(String username);
 
+    boolean existsByUsernameIgnoreCase(String username);
+
+    boolean existsByEmailIgnoreCase(String email);
+
     @Modifying
     @Transactional
     @Query("""

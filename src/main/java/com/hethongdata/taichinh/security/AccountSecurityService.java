@@ -1,10 +1,14 @@
 package com.hethongdata.taichinh.security;
 
+import com.hethongdata.taichinh.entity.account.AccountEntity;
 import com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.account.RoleJpaRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -15,12 +19,27 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AccountSecurityService {
     private final ProviderManager authentication;
+    private final AccountJpaRepository accounts;
+    private final RoleJpaRepository roles;
+    private final PasswordEncoder passwords;
+    private final JdbcTemplate jdbc;
 
     public AccountSecurityService(AccountJpaRepository accounts, PasswordEncoder passwords) {
+        this(accounts, null, passwords, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AccountSecurityService(AccountJpaRepository accounts, RoleJpaRepository roles, PasswordEncoder passwords, JdbcTemplate jdbc) {
+        this.accounts = accounts;
+        this.roles = roles;
+        this.passwords = passwords;
+        this.jdbc = jdbc;
         var provider = new DaoAuthenticationProvider(username -> {
             var candidates = accounts.findTop2ByUsername(username);
             if (candidates.size() != 1 || !"ACTIVE".equalsIgnoreCase(candidates.getFirst().getStatus())) {
@@ -69,5 +88,33 @@ public class AccountSecurityService {
 
     public String authenticatedEmail(Authentication authentication) {
         return ((AccountPrincipal) authentication.getPrincipal()).email();
+    }
+
+    @Transactional
+    public Authentication registerUser(String rawUsername, String password, String rawEmail) {
+        String username = rawUsername.trim();
+        String email = (rawEmail == null || rawEmail.isBlank())
+                ? username.toLowerCase(Locale.ROOT) + "@user.local"
+                : rawEmail.trim();
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 bytes");
+        }
+        if (accounts.existsByUsernameIgnoreCase(username)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tên đăng nhập đã tồn tại");
+        }
+        if (accounts.existsByEmailIgnoreCase(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã được sử dụng");
+        }
+        var role = roles.findUserRole()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User role unavailable"));
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        if (jdbc != null) {
+            jdbc.update("INSERT INTO users (id, full_name) VALUES (?, ?)", userId, username);
+        }
+        var entity = new AccountEntity(accountId, userId, username, email, "ACTIVE", passwords.encode(password), role);
+        accounts.save(entity);
+        var principal = new AccountPrincipal(accountId, username, email, entity.getPasswordHash(), "USER");
+        return UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities());
     }
 }

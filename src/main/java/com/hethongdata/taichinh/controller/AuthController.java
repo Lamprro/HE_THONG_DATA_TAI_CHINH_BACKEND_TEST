@@ -1,7 +1,9 @@
 package com.hethongdata.taichinh.controller;
 
+import com.hethongdata.taichinh.dto.auth.AuthDtos.CurrentUserResponse;
 import com.hethongdata.taichinh.dto.auth.AuthDtos.LoginRequest;
 import com.hethongdata.taichinh.dto.auth.AuthDtos.LoginResponse;
+import com.hethongdata.taichinh.dto.auth.AuthDtos.RegisterRequest;
 import com.hethongdata.taichinh.jwt.JwtService;
 import com.hethongdata.taichinh.security.AccountSecurityService;
 import jakarta.validation.Valid;
@@ -11,6 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -47,5 +51,23 @@ public class AuthController {
         } catch (BadCredentialsException | DisabledException denied) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid username or password");
         }
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<LoginResponse> register(@Valid @RequestBody RegisterRequest request) {
+        var authentication = accounts.registerUser(request.username(), request.password(), request.email());
+        var token = tokens.issue(authentication, accounts.authenticatedEmail(authentication));
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                .body(new LoginResponse(token.getTokenValue(), "Bearer", token.getExpiresAt()));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<CurrentUserResponse> me(Authentication authentication) {
+        String email = authentication.getPrincipal() instanceof Jwt principal
+                ? principal.getClaimAsString("email") : null;
+        var authorities = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).sorted().toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new CurrentUserResponse(authentication.isAuthenticated(), authentication.getName(), email, authorities));
     }
 }

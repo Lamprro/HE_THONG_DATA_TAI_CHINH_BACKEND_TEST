@@ -26,4 +26,14 @@ public class AccountEntity {
     private RoleEntity role;
 
     protected AccountEntity() {}
+
+    public AccountEntity(UUID id, UUID userId, String username, String email, String status, String passwordHash, RoleEntity role) {
+        this.id = id;
+        this.userId = userId;
+        this.username = username;
+        this.email = email;
+        this.status = status;
+        this.passwordHash = passwordHash;
+        this.role = role;
+    }
 }

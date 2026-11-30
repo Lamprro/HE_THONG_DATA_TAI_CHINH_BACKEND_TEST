@@ -6,6 +6,8 @@ import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
+import com.hethongdata.taichinh.scheduler.IngestionJobScheduler;
+import com.hethongdata.taichinh.scheduler.SchedulerControls;
 import com.hethongdata.taichinh.service.financial.*;
 import com.hethongdata.taichinh.service.macro.MacroWorkflowService;
 import com.hethongdata.taichinh.service.market.*;
@@ -79,5 +81,28 @@ class IntegratedJobDispatchTests {
         assertThat(service.runOnce(job.getId())).isSameAs(response);
         verify(prices).execute(job,"MANUAL"); verify(job,never()).setActive(anyBoolean()); verifyNoInteractions(provider);
         assertThatThrownBy(()->service.runNow(job.getId())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void ingestionToggleOnlyDispatchesDueNonMacroJobsFromTheActiveList() {
+        var controls = mock(SchedulerControls.class);
+        var scheduler = new IngestionJobScheduler(service, controls);
+        scheduler.poll();
+        verify(jobs, never()).findActiveEntities();
+
+        when(controls.enabled(SchedulerControls.Group.INGESTION)).thenReturn(true);
+        String macroCode = MacroWorkflowService.JOBS.iterator().next();
+        var macroJob = job(macroCode);
+        var unscheduled = job("NO_CRON");
+        var due = job("NEWS");
+        when(due.getCronExpression()).thenReturn("* * * * * *");
+        when(due.getCreatedAt()).thenReturn(Instant.now().minusSeconds(60));
+        when(jobs.findActiveEntities()).thenReturn(List.of(macroJob, unscheduled, due));
+        when(news.supports("NEWS")).thenReturn(true);
+        when(news.execute(due, "SCHEDULED")).thenReturn(response);
+
+        scheduler.poll();
+        verify(news).execute(due, "SCHEDULED");
+        verify(macro, never()).execute(any(), anyString());
+        verifyNoInteractions(provider);
     }
 }

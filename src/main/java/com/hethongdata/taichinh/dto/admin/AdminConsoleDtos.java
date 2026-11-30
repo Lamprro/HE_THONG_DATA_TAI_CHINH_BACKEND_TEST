@@ -15,7 +15,8 @@ public final class AdminConsoleDtos {
     public record RuntimeStatus(String database, Map<String, SchedulerStatus> schedulers, String timezone,
             WorkerStatus adminWorkers) {}
 
-    public record SchedulerStatus(boolean enabled) {}
+    public record SchedulerStatus(boolean enabled, long intervalMs) {}
+    public record SchedulerUpdate(@jakarta.validation.constraints.NotNull Boolean enabled) {}
 
     public record WorkerStatus(boolean commandsEnabled) {}
 

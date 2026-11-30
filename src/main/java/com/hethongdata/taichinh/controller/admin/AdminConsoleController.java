@@ -39,6 +39,12 @@ public class AdminConsoleController {
     return runtime.status();
   }
 
+  @PatchMapping("/runtime/schedulers/{name}")
+  public SchedulerStatus updateScheduler(@PathVariable String name,
+      @jakarta.validation.Valid @RequestBody SchedulerUpdate request, Authentication authentication) {
+    return runtime.setScheduler(name, request.enabled(), authentication.getName());
+  }
+
   @GetMapping("/datasets") public List<Map<String,Object>> datasets() { return reads.tables(); }
   @GetMapping("/data/{dataset}") public Map<String,Object> data(@PathVariable String dataset,
       @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size,

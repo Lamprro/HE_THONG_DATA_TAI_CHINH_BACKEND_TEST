@@ -1,3 +1,11 @@
+# 30/11/2026 — Bật tắt từng nhóm lịch từ Admin
+
+- `GET /api/admin/console/runtime` trả trạng thái và chu kỳ từng scheduler. `PATCH /api/admin/console/runtime/schedulers/{name}` nhận `{"enabled":true}` hoặc `false` và yêu cầu vai trò Admin. Redis giữ cấu hình đã đổi qua lần khởi động lại Java. Nếu chưa có giá trị trong Redis, dùng mặc định của server. Nếu scheduler không đọc được Redis, bỏ qua lượt đó.
+- Các công tắc thay đổi quyết định ở lượt quét kế tiếp. Lượt đang chạy vẫn hoàn tất. Chu kỳ mặc định tính từ lúc lượt trước kết thúc: lấy dữ liệu, vĩ mô, validation 60 giây, phân tích và khôi phục tin 5 phút, đồng bộ job theo mã 24 giờ.
+- Bộ lấy dữ liệu chung xét job active, có cron đến hạn và phù hợp danh sách cho phép nếu có. Các job vĩ mô chỉ do bộ chạy vĩ mô tự khởi động. Chạy thủ công, cron, trạng thái riêng, khóa và chính sách retry của từng job giữ nguyên. Worker xử lý lệnh Admin vẫn theo cấu hình server.
+- Thay đổi không cần migration. Triển khai Java mới để FE hiện nút bấm. FE vẫn hiển thị trạng thái khi kết nối Java cũ.
+- Maven verify đạt 266 bài và bỏ qua 36 bài theo điều kiện. Các ca mới kiểm tra quyền Admin, đọc/ghi trạng thái qua Redis giả lập và việc quét job đúng nhóm. FE build, 15 bài kiểm thử và ba bộ Chrome đạt với API giả lập. Chưa đổi công tắc trên production.
+
 # 29/11/2026 — Java gọi Python qua mạng Docker
 
 - Trên Linux, khai báo các biến tích hợp Python trong `/home/mai-van-nam/app-config/.env` của Java. Python phải chạy với cùng token trong `.env` của repo Python. Workflow truyền file này cho Compose để đọc tên mạng, đồng thời Compose nạp file vào container Java. Không đưa token lên GitHub.

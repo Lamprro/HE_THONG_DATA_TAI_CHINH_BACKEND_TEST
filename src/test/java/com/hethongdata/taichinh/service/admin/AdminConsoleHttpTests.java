@@ -1,6 +1,7 @@
 package com.hethongdata.taichinh.service.admin;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.HashOperations;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.hethongdata.taichinh.controller.AuthController;
@@ -12,6 +13,7 @@ import com.hethongdata.taichinh.security.AccountSecurityService;
 import com.hethongdata.taichinh.support.TestJwt;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
 import com.hethongdata.taichinh.config.OpenApiConfiguration;
+import com.hethongdata.taichinh.scheduler.SchedulerControls;
 import com.hethongdata.taichinh.security.SecurityConfiguration;
 import com.hethongdata.taichinh.controller.admin.AdminConsoleController;
 import com.hethongdata.taichinh.controller.admin.CatalogAdminController;
@@ -21,8 +23,10 @@ import com.hethongdata.taichinh.service.llm.NewsLlmService;
 import com.hethongdata.taichinh.service.master.MasterDataCatalogService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
@@ -41,6 +45,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,7 +59,7 @@ class AdminConsoleHttpTests {
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration(exclude = DataSourceAutoConfiguration.class)
     @Import({SecurityConfiguration.class, OpenApiConfiguration.class,
-        AdminConsoleController.class, CatalogAdminController.class, AdminRuntimeService.class,
+        AdminConsoleController.class, CatalogAdminController.class, AdminRuntimeService.class, SchedulerControls.class,
         AuthController.class, AccountSecurityService.class, ApiExceptionHandler.class})
     static class Config {}
 
@@ -68,6 +73,12 @@ class AdminConsoleHttpTests {
     @MockitoBean IngestionJobCatalogService jobs;
     @MockitoBean MasterDataCatalogService master;
     @MockitoBean LlmPromptCatalog prompts;
+    @MockitoBean HashOperations<String, String, String> schedulerSettings;
+
+    @BeforeEach
+    void schedulerStore() {
+        when(redis.<String, String>opsForHash()).thenReturn(schedulerSettings);
+    }
 
     @Test
     void sessionRuntimeAndDocumentationUseSecurityAndTypedContracts() throws Exception {
@@ -84,6 +95,7 @@ class AdminConsoleHttpTests {
         when(commands.workerEnabled()).thenReturn(true);
         mvc.perform(get(runtime).header("Authorization", OPERATOR)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.database").value("UP")).andExpect(jsonPath("$.timezone").value("Asia/Ho_Chi_Minh"))
+                .andExpect(jsonPath("$.schedulers.ingestion.intervalMs").value(60000))
                 .andExpect(jsonPath("$.adminWorkers.commandsEnabled").value(true));
 
         mvc.perform(get("/admin-api-docs/index.html")).andExpect(status().isOk());
@@ -94,6 +106,36 @@ class AdminConsoleHttpTests {
                 .andExpect(jsonPath("$.components.securitySchemes.adminBearer.scheme").value("bearer"))
                 .andExpect(jsonPath("$.paths['" + session + "'].get.responses.200").exists())
                 .andExpect(jsonPath("$.paths['/api/admin/console/catalog']").doesNotExist());
+    }
+
+    @Test
+    void onlyAdminCanToggleKnownSchedulersAndReloadTheirState() throws Exception {
+        String runtime = "/api/admin/console/runtime";
+        String scheduler = runtime + "/schedulers/ingestion";
+        mvc.perform(patch(scheduler).contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(patch(scheduler).header("Authorization", "Bearer " + TestJwt.accessToken("user", "USER"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(scheduler).header("Authorization", OPERATOR)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(patch(runtime + "/schedulers/commands").header("Authorization", OPERATOR)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch(scheduler).header("Authorization", OPERATOR)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(true));
+        verify(schedulerSettings).put("financial:schedulers:enabled", "ingestion", "true");
+        when(schedulerSettings.entries("financial:schedulers:enabled")).thenReturn(Map.of("ingestion", "true"));
+        mvc.perform(get(runtime).header("Authorization", OPERATOR)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedulers.ingestion.enabled").value(true))
+                .andExpect(jsonPath("$.schedulers.macro.enabled").value(false));
+
+        mvc.perform(patch(scheduler).header("Authorization", OPERATOR)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+        verify(schedulerSettings).put("financial:schedulers:enabled", "ingestion", "false");
     }
 
     @Test

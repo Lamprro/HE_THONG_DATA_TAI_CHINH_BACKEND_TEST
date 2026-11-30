@@ -26,7 +26,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 import java.util.UUID;
@@ -205,22 +204,24 @@ public class IngestionJobService {
 
     /** Polls active jobs; cron evaluation uses the last recorded run in UTC. */
     public void executeDueJobs() {
-        executeDueJobs(Arrays.stream(scheduledJobCodes.split(","))
+        var allowedCodes = Arrays.stream(scheduledJobCodes.split(","))
                 .map(String::trim).filter(value -> !value.isEmpty())
                 .map(value -> value.toUpperCase(java.util.Locale.ROOT))
-                .collect(Collectors.toSet()));
+                .collect(Collectors.toSet());
+        executeDueJobs(code -> !MacroWorkflowService.JOBS.contains(code)
+                && (allowedCodes.isEmpty() || allowedCodes.contains(code)));
     }
 
     public void executeDueMacroJobs() {
-        executeDueJobs(MacroWorkflowService.JOBS);
+        executeDueJobs(MacroWorkflowService.JOBS::contains);
     }
-    private void executeDueJobs(Set<String> allowedCodes) {
+    private void executeDueJobs(java.util.function.Predicate<String> acceptsCode) {
         Instant now = Instant.now();
         List<IngestionJobEntity> activeJobs = ingestionJobs.findActiveEntities();
         int dueCount = 0;
         for (IngestionJobEntity job : activeJobs) {
 
-            if (!allowedCodes.isEmpty() && !allowedCodes.contains(job.getCode().toUpperCase(java.util.Locale.ROOT))) {
+            if (!acceptsCode.test(job.getCode().toUpperCase(java.util.Locale.ROOT))) {
                 continue;
             }
 

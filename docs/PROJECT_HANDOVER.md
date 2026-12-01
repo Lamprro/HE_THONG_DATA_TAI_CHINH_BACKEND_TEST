@@ -738,4 +738,16 @@ changes and keep the trained models pending manual publication. The active ranki
 serves previously issued scores for the published model of each frequency.
 
 Local Maven verify passed the CI test selection. The provider and lab tests ran separately.
-Production training and new model issuance require checking the actual job log after deployment.
+Python deployment 46667239828 and Java deployment 46668128756 succeeded on the Linux server.
+On 1 December the production Admin page submitted manual job `1e2d286aa2db49af`.
+It finished at 21:39 Vietnam time and registered three TRAINED models (two monthly, one quarterly).
+The initial automatic job `e77b2e1d56fd437e` also completed with three TRAINED models.
+
+The VNM daily price for 30 November was ingested through the Admin workflow. All six
+validation rules passed. Build `0a52f884-893f-4c7b-a8a5-e6c24c44c33a` inserted one
+market price and activated version `8aa4fe47-81d3-43cf-8f33-748577a5b816`.
+The next automatic job `7d3f79155e8d45ce` recorded 4,975 completed batches and the
+exact VNM build completion time (14:33:08.185274 UTC). It started at 21:42:55 Vietnam
+time after the manual job finished and succeeded at 21:48:28. Its two monthly models
+(`ffcd2faa9603477a`, `02105aada4074412`) and quarterly model (`1c1c81ce4dd245ec`)
+were all TRAINED in the registry. No publication was requested during verification.

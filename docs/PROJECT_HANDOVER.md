@@ -772,3 +772,6 @@ the lab and opens the stored experiment from a model or a pipeline run. Python r
 the original fit audit and grid-search CSVs. New audit entries also record test row
 count and the first and last training origins. Earlier experiments retain their
 original audit fields. Model selection and the production training schedule are unchanged.
+
+### 01/12/2026 — Bộ mô hình thị trường trên Admin
+Java chuyển các yêu cầu /api/admin/local-ai/market-suite tới Local AI qua kết nối nội bộ có xác thực. Nguồn mô hình là model_suite_20261023_v2, gồm tám tác vụ thuộc năm nhóm và một ensemble. Cổng xếp hạng vẫn có lịch sử riêng. Huấn luyện tạo gói nghiên cứu, quản trị viên chọn phiên bản thủ công. Đã chạy chín kiểm thử AdminConsoleHttpTests trên máy phát triển. Kiểm thử này không chứng nhận triển khai trên Linux.

@@ -35,6 +35,37 @@ public class LocalAiAdminController {
     public record Operation(@NotBlank @Size(min = 5, max = 300) String reason) {}
     public record Schedule(@jakarta.validation.constraints.NotNull Boolean enabled) {}
 
+    @GetMapping("/market-suite")
+    public JsonNode marketPackages() { return call(HttpMethod.GET, "/api/market-suite", null); }
+
+    @PostMapping("/market-suite/train")
+    public JsonNode trainMarketSuite(@Valid @RequestBody Operation operation, Principal principal) {
+        return call(HttpMethod.POST, "/api/market-suite/train",
+                Map.of("reason", operation.reason().strip(), "actor", principal.getName()));
+    }
+
+    @GetMapping("/market-suite/{version:[a-z0-9-]+}/tasks/{task:[a-z0-9_]+}")
+    public JsonNode marketReport(@PathVariable String version, @PathVariable String task) {
+        return call(HttpMethod.GET, "/api/market-suite/" + version + "/tasks/" + task, null);
+    }
+
+    @GetMapping("/market-suite/{version:[a-z0-9-]+}/prediction/{ticker:[A-Z0-9]+}")
+    public JsonNode marketPrediction(@PathVariable String version, @PathVariable String ticker) {
+        return call(HttpMethod.GET, "/api/market-suite/" + version + "/prediction/" + ticker, null);
+    }
+
+    @GetMapping("/market-suite/{version:[a-z0-9-]+}/events")
+    public JsonNode marketEvents(@PathVariable String version) {
+        return call(HttpMethod.GET, "/api/market-suite/" + version + "/events", null);
+    }
+
+    @PostMapping("/market-suite/{version:[a-z0-9-]+}/{action:publish|disable|backup|restore}")
+    public JsonNode marketAction(@PathVariable String version, @PathVariable String action,
+                                @Valid @RequestBody Operation operation, Principal principal) {
+        return call(HttpMethod.POST, "/api/market-suite/" + version + "/" + action,
+                Map.of("reason", operation.reason().strip(), "actor", principal.getName()));
+    }
+
     @GetMapping("/jobs")
     public JsonNode jobs() { return call(HttpMethod.GET, "/api/jobs", null); }
 
@@ -86,6 +117,8 @@ public class LocalAiAdminController {
         } catch (RestClientResponseException error) {
             if (error.getStatusCode().value() == 404)
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bản ghi Local AI");
+            if (error.getStatusCode().value() == 400 || error.getStatusCode().value() == 422)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dữ liệu yêu cầu Local AI không hợp lệ");
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Local AI trả HTTP " + error.getStatusCode().value());
         } catch (RestClientException error) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Không kết nối được Local AI");

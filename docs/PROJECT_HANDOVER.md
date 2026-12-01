@@ -751,3 +751,18 @@ exact VNM build completion time (14:33:08.185274 UTC). It started at 21:42:55 Vi
 time after the manual job finished and succeeded at 21:48:28. Its two monthly models
 (`ffcd2faa9603477a`, `02105aada4074412`) and quarterly model (`1c1c81ce4dd245ec`)
 were all TRAINED in the registry. No publication was requested during verification.
+
+## Local AI model management
+
+Admin > Vận hành AI > Local AI shows development and retrospective metrics for the
+selected model, training history and model actions. Java forwards the authenticated
+operator name. Publishing selects one model per frequency. Disabling it leaves that
+frequency empty. Training and restoring artifacts both leave publication to the operator.
+Backup writes a ZIP under the Local AI exports volume (model-backups) and protects the
+model and its dependencies during retention cleanup. Restore verifies the saved files
+against the registered model and prediction before replacing inactive model files.
+This per-model backup uses the existing SQLite registry when restoring through Admin.
+
+Reviewed the local Java consolidation and rank-v3 branches. Main already contains the
+statement currency/scale handling, missing-route response and isolated test corrections.
+The file-based Local AI preview and Python training scripts stay outside Spring Boot.

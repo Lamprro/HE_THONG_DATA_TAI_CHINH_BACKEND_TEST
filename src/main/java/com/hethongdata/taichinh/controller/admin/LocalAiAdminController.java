@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
+import java.security.Principal;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -56,9 +57,16 @@ public class LocalAiAdminController {
     @GetMapping("/models")
     public JsonNode models() { return call(HttpMethod.GET, "/api/models", null); }
 
-    @PostMapping("/models/{id:[a-f0-9]{16}}/publish")
-    public JsonNode publish(@PathVariable String id, @Valid @RequestBody Operation operation) {
-        return call(HttpMethod.POST, "/api/models/" + id + "/publish", operation);
+    @GetMapping("/models/{id:[a-f0-9]{16}}/details")
+    public JsonNode modelDetails(@PathVariable String id) {
+        return call(HttpMethod.GET, "/api/models/" + id + "/details", null);
+    }
+
+    @PostMapping("/models/{id:[a-f0-9]{16}}/{action:publish|disable|backup|restore}")
+    public JsonNode changeModel(@PathVariable String id, @PathVariable String action,
+                                @Valid @RequestBody Operation operation, Principal principal) {
+        return call(HttpMethod.POST, "/api/models/" + id + "/" + action,
+                Map.of("reason", operation.reason().strip(), "actor", principal.getName()));
     }
 
     private JsonNode call(HttpMethod method, String path, Object body) {

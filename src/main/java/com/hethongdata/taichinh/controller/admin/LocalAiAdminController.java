@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
 import java.security.Principal;
+import com.hethongdata.taichinh.service.user.LocalAiPublicationService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -21,10 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class LocalAiAdminController {
     private final RestClient client;
     private final String token;
+    private final LocalAiPublicationService publications;
 
     public LocalAiAdminController(RestClient.Builder builder,
             @Value("${LOCAL_AI_SERVICE_URL:http://local-ai-service:8765}") String url,
-            @Value("${LOCAL_AI_SERVICE_TOKEN:}") String token) {
+            @Value("${LOCAL_AI_SERVICE_TOKEN:}") String token, LocalAiPublicationService publications) {
+        this.publications = publications;
         this.token = token;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
@@ -64,6 +67,25 @@ public class LocalAiAdminController {
                                 @Valid @RequestBody Operation operation, Principal principal) {
         return call(HttpMethod.POST, "/api/market-suite/" + version + "/" + action,
                 Map.of("reason", operation.reason().strip(), "actor", principal.getName()));
+    }
+
+    public record Visibility(@jakarta.validation.constraints.NotNull Boolean visible) {}
+
+    @GetMapping("/market-suite/{version:[a-z0-9-]+}/prediction/{ticker:[A-Z0-9]+}/visibility")
+    public Visibility visibility(@PathVariable String version, @PathVariable String ticker) {
+        return new Visibility(publications.visible(publications.security(ticker, null), version));
+    }
+
+    @PutMapping("/market-suite/{version:[a-z0-9-]+}/prediction/{ticker:[A-Z0-9]+}/visibility")
+    public Visibility setVisibility(@PathVariable String version, @PathVariable String ticker,
+                                   @Valid @RequestBody Visibility request, Principal principal) {
+        var security = publications.security(ticker, null);
+        if (!request.visible()) {
+            publications.hide(security, version, principal.getName());
+        } else if (!publications.visible(security, version)) {
+            publications.show(security, version, ticker, marketPrediction(version, ticker), principal.getName());
+        }
+        return new Visibility(publications.visible(security, version));
     }
 
     @GetMapping("/jobs")

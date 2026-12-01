@@ -1,3 +1,9 @@
+# 01/12/2026 — Hiển thị kết quả nghiên cứu Local AI theo từng mã
+
+Admin chọn phiên bản, tra mã rồi bật hoặc ẩn kết quả của riêng mã và phiên bản đó. Java lấy dự báo qua adapter Local AI, kiểm tra mã, kỳ, đơn vị và lưu các chỉ tiêu được phép hiển thị. API GET `/api/v1/securities/{symbol}/local-ai-forecasts` đọc bản đã bật theo mã và sàn, hỗ trợ page/size. Train, kích hoạt gói và hiển thị dự báo là các thao tác độc lập. FE ghi rõ “Nghiên cứu”.
+
+Migration `V20261201_01__local_ai_public_forecasts.sql` đã chạy trên PostgreSQL ngày 01/12, bảng ban đầu trống. Đã thử kết quả VNM thật với 9 chỉ tiêu trong schema rollback: bật hai lần, phân trang nhiều bản, ẩn và bật lại. Maven verify theo danh sách CI có 273 bài đạt và 124 bài bỏ qua. Luồng Chrome bật/ẩn của Admin được kiểm với API giả lập. Việc hiển thị trên production do Admin chọn từng bản.
+
 # 30/11/2026 — Bật tắt từng nhóm lịch từ Admin
 
 - `GET /api/admin/console/runtime` trả trạng thái và chu kỳ từng scheduler. `PATCH /api/admin/console/runtime/schedulers/{name}` nhận `{"enabled":true}` hoặc `false` và yêu cầu vai trò Admin. Redis giữ cấu hình đã đổi qua lần khởi động lại Java. Nếu chưa có giá trị trong Redis, dùng mặc định của server. Nếu scheduler không đọc được Redis, bỏ qua lượt đó.

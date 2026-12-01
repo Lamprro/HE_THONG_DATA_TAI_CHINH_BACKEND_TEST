@@ -5,6 +5,8 @@ import com.hethongdata.taichinh.service.user.UserNewsService;
 import com.hethongdata.taichinh.service.user.UserReadSupport.Data;
 import com.hethongdata.taichinh.service.user.UserReadSupport.Page;
 import java.time.LocalDate;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.hethongdata.taichinh.service.user.LocalAiPublicationService;
 import java.util.*;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
@@ -15,7 +17,10 @@ import org.springframework.web.bind.annotation.*;
 public class UserAnalysisController {
     private final UserNewsService news;
 
-    public UserAnalysisController(UserNewsService news) {
+    private final LocalAiPublicationService localAi;
+
+    public UserAnalysisController(UserNewsService news, LocalAiPublicationService localAi) {
+        this.localAi = localAi;
         this.news = news;
     }
 
@@ -41,6 +46,12 @@ public class UserAnalysisController {
     @GetMapping("/news/{id}/analysis")
     public Data<List<Map<String,Object>>> analysis(@PathVariable UUID id) {
         return news.analysis(id);
+    }
+
+    @GetMapping("/securities/{symbol}/local-ai-forecasts")
+    public Page<JsonNode> localForecasts(@PathVariable String symbol, @RequestParam(required=false) String exchange,
+            @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="10") int size) {
+        return localAi.page(symbol, exchange, page, size);
     }
 
     @EndpointId("UserNewsController_forecasts")

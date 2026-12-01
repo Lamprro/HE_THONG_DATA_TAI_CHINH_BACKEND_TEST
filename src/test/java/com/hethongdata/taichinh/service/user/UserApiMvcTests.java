@@ -29,7 +29,7 @@ class UserApiMvcTests {
     @Bean UserFinancialService financial(){return mock(UserFinancialService.class);}
     @Bean UserFinancialController financialController(){return new UserFinancialController(financial());}
     @Bean UserNewsService news(){return mock(UserNewsService.class);}
-    @Bean UserAnalysisController analysisController(){return new UserAnalysisController(news());}
+    @Bean UserAnalysisController analysisController(){return new UserAnalysisController(news(), mock(LocalAiPublicationService.class));}
     @Bean ApiExceptionHandler errors() {return new ApiExceptionHandler();}
     @Bean com.hethongdata.taichinh.controller.user.UserContractController contract(org.springframework.beans.factory.ObjectProvider<org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping> routes){return new com.hethongdata.taichinh.controller.user.UserContractController(routes);}
     @Bean ObjectMapper securityJson() { return new ObjectMapper().findAndRegisterModules(); }

@@ -54,6 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class AdminConsoleHttpTests {
     @MockitoBean StringRedisTemplate redis;
+    @MockitoBean com.hethongdata.taichinh.service.user.LocalAiPublicationService publications;
 
     private static final String OPERATOR = "Bearer " + TestJwt.admin();
 

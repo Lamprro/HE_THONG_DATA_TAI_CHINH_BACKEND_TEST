@@ -725,3 +725,17 @@ provider call or database write was triggered by this verification.
 The Java CI test selection passed Maven verify. The Admin production bundle, 15 frontend
 tests and all three browser suites passed with intercepted APIs. Production deployment and
 an end-to-end API rerun on the deployed backend remain to be verified after restart.
+
+## 01/12/2026 – Local AI in Admin
+
+Admin uses the authenticated Java endpoints under /api/admin/local-ai for training, job
+logs, scheduling, models and explicit publication. Java connects to local-ai-service:8765
+over the Python Compose network. The Python deployment creates the shared service-token
+file in the server configuration directory. Deploy Python before Java on first setup.
+PostgreSQL supplies read-only training snapshots. Local AI retains jobs and models in
+its Docker volume. Automatic runs check committed builds every five minutes, coalesce
+changes and keep the trained models pending manual publication. The active rankings API
+serves previously issued scores for the published model of each frequency.
+
+Local Maven verify passed the CI test selection. The provider and lab tests ran separately.
+Production training and new model issuance require checking the actual job log after deployment.

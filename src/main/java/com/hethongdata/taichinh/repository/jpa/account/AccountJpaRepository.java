@@ -16,6 +16,10 @@ public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID>
     @EntityGraph(attributePaths = "role")
     List<AccountEntity> findTop2ByUsername(String username);
 
+    @Modifying
+    @Query(value = "INSERT INTO users (id, full_name) VALUES (:id, :fullName)", nativeQuery = true)
+    void insertUser(UUID id, String fullName);
+
     boolean existsByUsernameIgnoreCase(String username);
 
     boolean existsByEmailIgnoreCase(String email);

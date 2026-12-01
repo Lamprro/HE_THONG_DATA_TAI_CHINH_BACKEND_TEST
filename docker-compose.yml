@@ -11,6 +11,7 @@ services:
       - "host.docker.internal:host-gateway"
     env_file:
       - /home/mai-van-nam/app-config/.env
+      - /home/mai-van-nam/app-config/.env.local-ai
     networks:
       - default
       - python

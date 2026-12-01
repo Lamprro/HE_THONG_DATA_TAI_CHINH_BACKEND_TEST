@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -28,18 +27,16 @@ public class AccountSecurityService {
     private final AccountJpaRepository accounts;
     private final RoleJpaRepository roles;
     private final PasswordEncoder passwords;
-    private final JdbcTemplate jdbc;
 
     public AccountSecurityService(AccountJpaRepository accounts, PasswordEncoder passwords) {
-        this(accounts, null, passwords, null);
+        this(accounts, null, passwords);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public AccountSecurityService(AccountJpaRepository accounts, RoleJpaRepository roles, PasswordEncoder passwords, JdbcTemplate jdbc) {
+    public AccountSecurityService(AccountJpaRepository accounts, RoleJpaRepository roles, PasswordEncoder passwords) {
         this.accounts = accounts;
         this.roles = roles;
         this.passwords = passwords;
-        this.jdbc = jdbc;
         var provider = new DaoAuthenticationProvider(username -> {
             var candidates = accounts.findTop2ByUsername(username);
             if (candidates.size() != 1 || !"ACTIVE".equalsIgnoreCase(candidates.getFirst().getStatus())) {
@@ -109,9 +106,7 @@ public class AccountSecurityService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User role unavailable"));
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
-        if (jdbc != null) {
-            jdbc.update("INSERT INTO users (id, full_name) VALUES (?, ?)", userId, username);
-        }
+        accounts.insertUser(userId, username);
         var entity = new AccountEntity(accountId, userId, username, email, "ACTIVE", passwords.encode(password), role);
         accounts.save(entity);
         var principal = new AccountPrincipal(accountId, username, email, entity.getPasswordHash(), "USER");

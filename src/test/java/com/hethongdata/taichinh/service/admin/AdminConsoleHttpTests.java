@@ -9,6 +9,7 @@ import com.hethongdata.taichinh.controller.exception.ApiExceptionHandler;
 import com.hethongdata.taichinh.entity.account.AccountEntity;
 import com.hethongdata.taichinh.entity.account.RoleEntity;
 import com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.account.RoleJpaRepository;
 import com.hethongdata.taichinh.security.AccountSecurityService;
 import com.hethongdata.taichinh.support.TestJwt;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
@@ -60,12 +61,13 @@ class AdminConsoleHttpTests {
     @EnableAutoConfiguration(exclude = DataSourceAutoConfiguration.class)
     @Import({SecurityConfiguration.class, OpenApiConfiguration.class,
         AdminConsoleController.class, CatalogAdminController.class, AdminRuntimeService.class, SchedulerControls.class,
-        AuthController.class, AccountSecurityService.class, ApiExceptionHandler.class})
+        com.hethongdata.taichinh.controller.admin.LocalAiAdminController.class, AuthController.class, AccountSecurityService.class, ApiExceptionHandler.class})
     static class Config {}
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired PasswordEncoder passwords;
+    @MockitoBean RoleJpaRepository roles;
     @MockitoBean AccountJpaRepository accounts;
     @MockitoBean AdminConsoleReadService reads;
     @MockitoBean AdminCommandService commands;
@@ -78,6 +80,14 @@ class AdminConsoleHttpTests {
     @BeforeEach
     void schedulerStore() {
         when(redis.<String, String>opsForHash()).thenReturn(schedulerSettings);
+    }
+
+    @Test
+    void localAiRequiresAdminAndAReason() throws Exception {
+        mvc.perform(get("/api/admin/local-ai/jobs")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/admin/local-ai/pipeline").header("Authorization", OPERATOR)
+                .contentType("application/json").content("{\"reason\":\"\"}"))
+            .andExpect(status().isBadRequest());
     }
 
     @Test

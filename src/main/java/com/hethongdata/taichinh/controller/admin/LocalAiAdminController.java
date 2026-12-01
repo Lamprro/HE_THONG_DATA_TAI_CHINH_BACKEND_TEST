@@ -1,0 +1,78 @@
+package com.hethongdata.taichinh.controller.admin;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/admin/local-ai")
+public class LocalAiAdminController {
+    private final RestClient client;
+    private final String token;
+
+    public LocalAiAdminController(RestClient.Builder builder,
+            @Value("${LOCAL_AI_SERVICE_URL:http://local-ai-service:8765}") String url,
+            @Value("${LOCAL_AI_SERVICE_TOKEN:}") String token) {
+        this.token = token;
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3000);
+        factory.setReadTimeout(15000);
+        this.client = builder.clone().baseUrl(url).requestFactory(factory).build();
+    }
+
+    public record Operation(@NotBlank @Size(min = 5, max = 300) String reason) {}
+    public record Schedule(@jakarta.validation.constraints.NotNull Boolean enabled) {}
+
+    @GetMapping("/jobs")
+    public JsonNode jobs() { return call(HttpMethod.GET, "/api/jobs", null); }
+
+    @GetMapping("/jobs/{id:[a-f0-9]{16}}")
+    public JsonNode job(@PathVariable String id) { return call(HttpMethod.GET, "/api/jobs/" + id, null); }
+
+    @PostMapping("/pipeline")
+    public JsonNode train(@Valid @RequestBody Operation operation) {
+        return call(HttpMethod.POST, "/api/pipeline", Map.of("reason", operation.reason(), "train", true, "fill_data", false));
+    }
+
+    @GetMapping("/auto")
+    public JsonNode schedule() { return call(HttpMethod.GET, "/api/auto", null); }
+
+    @PutMapping("/auto")
+    public JsonNode schedule(@Valid @RequestBody Schedule schedule) {
+        return call(HttpMethod.PUT, "/api/auto", Map.of("enabled", schedule.enabled(), "mode", "canonical", "interval_minutes", 5));
+    }
+
+    @GetMapping("/models")
+    public JsonNode models() { return call(HttpMethod.GET, "/api/models", null); }
+
+    @PostMapping("/models/{id:[a-f0-9]{16}}/publish")
+    public JsonNode publish(@PathVariable String id, @Valid @RequestBody Operation operation) {
+        return call(HttpMethod.POST, "/api/models/" + id + "/publish", operation);
+    }
+
+    private JsonNode call(HttpMethod method, String path, Object body) {
+        if (token.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Thiếu cấu hình Local AI");
+        try {
+            var request = client.method(method).uri(path).headers(headers -> headers.setBearerAuth(token));
+            if (body != null) request.body(body);
+            return request.retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException error) {
+            if (error.getStatusCode().value() == 404)
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bản ghi Local AI");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Local AI trả HTTP " + error.getStatusCode().value());
+        } catch (RestClientException error) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Không kết nối được Local AI");
+        }
+    }
+}

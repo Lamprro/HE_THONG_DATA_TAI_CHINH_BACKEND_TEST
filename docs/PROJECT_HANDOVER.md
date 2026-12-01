@@ -766,3 +766,9 @@ This per-model backup uses the existing SQLite registry when restoring through A
 Reviewed the local Java consolidation and rank-v3 branches. Main already contains the
 statement currency/scale handling, missing-route response and isolated test corrections.
 The file-based Local AI preview and Python training scripts stay outside Spring Boot.
+
+Admin now separates LLM and Local AI. Local AI reads the configured variants from
+the lab and opens the stored experiment from a model or a pipeline run. Python reads
+the original fit audit and grid-search CSVs. New audit entries also record test row
+count and the first and last training origins. Earlier experiments retain their
+original audit fields. Model selection and the production training schedule are unchanged.

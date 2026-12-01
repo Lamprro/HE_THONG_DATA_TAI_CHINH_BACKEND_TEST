@@ -57,6 +57,14 @@ public class LocalAiAdminController {
     @GetMapping("/models")
     public JsonNode models() { return call(HttpMethod.GET, "/api/models", null); }
 
+    @GetMapping("/options")
+    public JsonNode options() { return call(HttpMethod.GET, "/api/options", null); }
+
+    @GetMapping("/experiments/{id:[a-f0-9]{16}}")
+    public JsonNode experiment(@PathVariable String id) {
+        return call(HttpMethod.GET, "/api/experiments/" + id, null);
+    }
+
     @GetMapping("/models/{id:[a-f0-9]{16}}/details")
     public JsonNode modelDetails(@PathVariable String id) {
         return call(HttpMethod.GET, "/api/models/" + id + "/details", null);

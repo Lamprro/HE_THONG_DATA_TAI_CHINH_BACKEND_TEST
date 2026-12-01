@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID> {
@@ -16,13 +17,14 @@ public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID>
     @EntityGraph(attributePaths = "role")
     List<AccountEntity> findTop2ByUsername(String username);
 
-    @Modifying
-    @Query(value = "INSERT INTO users (id, full_name) VALUES (:id, :fullName)", nativeQuery = true)
-    void insertUser(UUID id, String fullName);
-
     boolean existsByUsernameIgnoreCase(String username);
 
     boolean existsByEmailIgnoreCase(String email);
+
+    @Modifying
+    @Transactional
+    @Query(value = "INSERT INTO users (id, full_name) VALUES (:id, :fullName)", nativeQuery = true)
+    int insertUserProfile(@Param("id") UUID id, @Param("fullName") String fullName);
 
     @Modifying
     @Transactional

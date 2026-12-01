@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ProviderManager;
@@ -33,9 +34,12 @@ public class AccountSecurityService {
     }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public AccountSecurityService(AccountJpaRepository accounts, RoleJpaRepository roles, PasswordEncoder passwords) {
+    public AccountSecurityService(
+            AccountJpaRepository accounts,
+            ObjectProvider<RoleJpaRepository> roles,
+            PasswordEncoder passwords) {
         this.accounts = accounts;
-        this.roles = roles;
+        this.roles = roles != null ? roles.getIfAvailable() : null;
         this.passwords = passwords;
         var provider = new DaoAuthenticationProvider(username -> {
             var candidates = accounts.findTop2ByUsername(username);
@@ -102,11 +106,14 @@ public class AccountSecurityService {
         if (accounts.existsByEmailIgnoreCase(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã được sử dụng");
         }
+        if (roles == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User role unavailable");
+        }
         var role = roles.findUserRole()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User role unavailable"));
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
-        accounts.insertUser(userId, username);
+        accounts.insertUserProfile(userId, username);
         var entity = new AccountEntity(accountId, userId, username, email, "ACTIVE", passwords.encode(password), role);
         accounts.save(entity);
         var principal = new AccountPrincipal(accountId, username, email, entity.getPasswordHash(), "USER");

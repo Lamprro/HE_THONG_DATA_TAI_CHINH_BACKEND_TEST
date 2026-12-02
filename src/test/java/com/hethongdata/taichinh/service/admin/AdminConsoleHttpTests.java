@@ -86,6 +86,13 @@ class AdminConsoleHttpTests {
     @Test
     void localAiRequiresAdminAndAReason() throws Exception {
         mvc.perform(get("/api/admin/local-ai/jobs")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/local-ai/market-suite/calls")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/local-ai/market-suite/calls?size=501").header("Authorization", OPERATOR))
+            .andExpect(status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/local-ai/auto")
+                .header("Authorization", OPERATOR).contentType("application/json")
+                .content("{\"enabled\":true,\"mode\":\"ranking\"}"))
+            .andExpect(status().isBadRequest());
         mvc.perform(post("/api/admin/local-ai/pipeline").header("Authorization", OPERATOR)
                 .contentType("application/json").content("{\"reason\":\"\"}"))
             .andExpect(status().isBadRequest());

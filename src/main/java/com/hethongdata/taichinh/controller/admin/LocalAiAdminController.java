@@ -36,15 +36,40 @@ public class LocalAiAdminController {
     }
 
     public record Operation(@NotBlank @Size(min = 5, max = 300) String reason) {}
-    public record Schedule(@jakarta.validation.constraints.NotNull Boolean enabled) {}
+    public record Schedule(@jakarta.validation.constraints.NotNull Boolean enabled,
+            @jakarta.validation.constraints.Pattern(regexp = "canonical|monthly") String mode) {}
 
     @GetMapping("/market-suite")
-    public JsonNode marketPackages() { return call(HttpMethod.GET, "/api/market-suite", null); }
+    public JsonNode marketPackages(@RequestParam(defaultValue = "") String version) {
+        if (!version.matches("[a-z0-9-]{0,64}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phiên bản không hợp lệ");
+        return call(HttpMethod.GET, "/api/market-suite" + (version.isEmpty() ? "" : "?include_version=" + version), null);
+    }
+
+    @GetMapping("/market-suite/training-history")
+    public JsonNode trainingHistory(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        validatePage(page, size);
+        return call(HttpMethod.GET, "/api/market-suite/training-history?page=" + page + "&size=" + size, null);
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trang không hợp lệ");
+    }
 
     @PostMapping("/market-suite/train")
     public JsonNode trainMarketSuite(@Valid @RequestBody Operation operation, Principal principal) {
         return call(HttpMethod.POST, "/api/market-suite/train",
                 Map.of("reason", operation.reason().strip(), "actor", principal.getName()));
+    }
+
+    @GetMapping("/market-suite/calls")
+    public JsonNode marketCalls(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
+                                @RequestParam(defaultValue = "") String ticker) {
+        validatePage(page, size);
+        if (!ticker.matches("[A-Za-z0-9]{0,12}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bộ lọc lịch sử dự báo không hợp lệ");
+        return call(HttpMethod.GET, "/api/market-suite/calls?page=" + page + "&size=" + size + "&ticker=" + ticker, null);
     }
 
     @GetMapping("/market-suite/{version:[a-z0-9-]+}/tasks/{task:[a-z0-9_]+}")
@@ -95,8 +120,8 @@ public class LocalAiAdminController {
     public JsonNode job(@PathVariable String id) { return call(HttpMethod.GET, "/api/jobs/" + id, null); }
 
     @PostMapping("/pipeline")
-    public JsonNode train(@Valid @RequestBody Operation operation) {
-        return call(HttpMethod.POST, "/api/pipeline", Map.of("reason", operation.reason(), "train", true, "fill_data", false));
+    public JsonNode train(@Valid @RequestBody Operation operation, Principal principal) {
+        return trainMarketSuite(operation, principal);
     }
 
     @GetMapping("/auto")
@@ -104,7 +129,7 @@ public class LocalAiAdminController {
 
     @PutMapping("/auto")
     public JsonNode schedule(@Valid @RequestBody Schedule schedule) {
-        return call(HttpMethod.PUT, "/api/auto", Map.of("enabled", schedule.enabled(), "mode", "canonical", "interval_minutes", 5));
+        return call(HttpMethod.PUT, "/api/auto", Map.of("enabled", schedule.enabled(), "mode", schedule.mode() == null ? "canonical" : schedule.mode(), "interval_minutes", 5));
     }
 
     @GetMapping("/models")

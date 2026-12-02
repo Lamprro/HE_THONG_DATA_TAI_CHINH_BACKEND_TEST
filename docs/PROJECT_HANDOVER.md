@@ -1,3 +1,9 @@
+# 02/12/2026 — Local AI trên Admin
+
+Java chuyển yêu cầu huấn luyện thủ công từ Admin sang `/api/market-suite/train`. Cấu hình lịch nhận `canonical` hoặc `monthly`. Trang huấn luyện và trang dự báo đọc hai lịch sử phân trang riêng trong dịch vụ Python. Lịch sử gọi dự báo lọc được theo mã. Các lệnh bật gói và hiển thị dự báo cho user vẫn do Admin thực hiện.
+
+Kiểm thử trên máy: Maven verify theo cấu hình CI, 272 bài đạt và 125 bài bỏ qua. Chrome dùng API giả lập để kiểm tra chọn lượt train, đánh giá, dự báo theo mã và bật/ẩn kết quả. Pipeline Python đã train bằng snapshot PostgreSQL chỉ đọc đến quý III/2026, đóng gói 9 tác vụ, dự báo FPT và ghi lịch sử trong SQLite thử nghiệm. Gói thử được lưu tạm. Cần triển khai đồng bộ Python, Java và FE để sử dụng các API mới.
+
 # 01/12/2026 — Hiển thị kết quả nghiên cứu Local AI theo từng mã
 
 Admin chọn phiên bản, tra mã rồi bật hoặc ẩn kết quả của riêng mã và phiên bản đó. Java lấy dự báo qua adapter Local AI, kiểm tra mã, kỳ, đơn vị và lưu các chỉ tiêu được phép hiển thị. API GET `/api/v1/securities/{symbol}/local-ai-forecasts` đọc bản đã bật theo mã và sàn, hỗ trợ page/size. Train, kích hoạt gói và hiển thị dự báo là các thao tác độc lập. FE ghi rõ “Nghiên cứu”.

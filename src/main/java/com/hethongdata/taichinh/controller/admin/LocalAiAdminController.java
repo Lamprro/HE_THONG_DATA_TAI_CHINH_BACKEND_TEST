@@ -5,6 +5,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
+import com.hethongdata.taichinh.service.user.UserReadSupport.Page;
+import com.hethongdata.taichinh.repository.jpa.LocalAiPublicationRepository.AdminPublication;
 import java.security.Principal;
 import com.hethongdata.taichinh.service.user.LocalAiPublicationService;
 import org.springframework.beans.factory.annotation.Value;
@@ -94,6 +96,15 @@ public class LocalAiAdminController {
                 Map.of("reason", operation.reason().strip(), "actor", principal.getName()));
     }
 
+    @GetMapping("/publications")
+    public Page<AdminPublication> publications(
+            @RequestParam(defaultValue = "") String symbol, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        if (!symbol.matches("[A-Za-z0-9]{0,12}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã chứng khoán không hợp lệ");
+        return publications.managed(symbol, page, size);
+    }
+
     public record Visibility(@jakarta.validation.constraints.NotNull Boolean visible) {}
 
     @GetMapping("/market-suite/{version:[a-z0-9-]+}/prediction/{ticker:[A-Z0-9]+}/visibility")
@@ -103,11 +114,13 @@ public class LocalAiAdminController {
 
     @PutMapping("/market-suite/{version:[a-z0-9-]+}/prediction/{ticker:[A-Z0-9]+}/visibility")
     public Visibility setVisibility(@PathVariable String version, @PathVariable String ticker,
-                                   @Valid @RequestBody Visibility request, Principal principal) {
-        var security = publications.security(ticker, null);
+                                   @Valid @RequestBody Visibility request, Principal principal, @RequestParam(required = false) String exchange) {
+        var security = publications.security(ticker, exchange);
         if (!request.visible()) {
             publications.hide(security, version, principal.getName());
-        } else if (!publications.visible(security, version)) {
+        } else if (!publications.visible(security, version) && !publications.restore(security, version, principal.getName())) {
+            if (exchange != null)
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Chưa có bản dự báo đã lưu cho mã và sàn này");
             publications.show(security, version, ticker, marketPrediction(version, ticker), principal.getName());
         }
         return new Visibility(publications.visible(security, version));
@@ -118,6 +131,9 @@ public class LocalAiAdminController {
 
     @GetMapping("/jobs/{id:[a-f0-9]{16}}")
     public JsonNode job(@PathVariable String id) { return call(HttpMethod.GET, "/api/jobs/" + id, null); }
+
+    @PostMapping("/jobs/{id:[a-f0-9]{16}}/cancel")
+    public JsonNode cancel(@PathVariable String id) { return call(HttpMethod.POST, "/api/jobs/" + id + "/cancel", null); }
 
     @PostMapping("/pipeline")
     public JsonNode train(@Valid @RequestBody Operation operation, Principal principal) {
@@ -162,6 +178,8 @@ public class LocalAiAdminController {
             if (body != null) request.body(body);
             return request.retrieve().body(JsonNode.class);
         } catch (RestClientResponseException error) {
+            if (error.getStatusCode().value() == 409)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Trạng thái tác vụ đã thay đổi");
             if (error.getStatusCode().value() == 404)
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bản ghi Local AI");
             if (error.getStatusCode().value() == 400 || error.getStatusCode().value() == 422)

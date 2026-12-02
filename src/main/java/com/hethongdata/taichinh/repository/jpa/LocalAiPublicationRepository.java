@@ -11,6 +11,34 @@ import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface LocalAiPublicationRepository extends Repository<SecurityEntity, UUID> {
+    interface AdminPublication {
+        String getSymbol();
+        String getExchange();
+        String getCompany();
+        String getVersion();
+        LocalDate getCutoff();
+        boolean getVisible();
+    }
+
+    @Query(value = """
+            SELECT s.symbol, s.exchange, c.legal_name AS company, f.package_version AS version, f.cutoff, f.visible
+            FROM local_ai_public_forecasts f JOIN securities s ON s.id=f.security_id
+            LEFT JOIN companies c ON c.id=s.company_id
+            WHERE s.symbol LIKE concat(:symbol,'%')
+            ORDER BY f.published_at DESC, f.security_id, f.package_version DESC
+            """, countQuery = """
+            SELECT count(*) FROM local_ai_public_forecasts f JOIN securities s ON s.id=f.security_id
+            WHERE s.symbol LIKE concat(:symbol,'%')
+            """, nativeQuery = true)
+    Page<AdminPublication> managed(String symbol, Pageable pageable);
+
+    @Transactional @Modifying
+    @Query(value = """
+            UPDATE local_ai_public_forecasts SET visible=true, changed_by=:actor
+            WHERE security_id=:security AND package_version=:version AND NOT visible
+            """, nativeQuery = true)
+    int restore(UUID security, String version, String actor);
+
     @Query(value = """
             SELECT CAST(public_result AS text) FROM local_ai_public_forecasts
             WHERE security_id=:security AND visible

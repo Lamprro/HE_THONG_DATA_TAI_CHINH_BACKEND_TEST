@@ -32,6 +32,16 @@ public class LocalAiPublicationService {
         return records.visible(security, version);
     }
 
+    public UserReadSupport.Page<LocalAiPublicationRepository.AdminPublication> managed(String symbol, int page, int size) {
+        UserReadSupport.paging(page, size, 500);
+        var rows = records.managed(symbol.strip().toUpperCase(Locale.ROOT), PageRequest.of(page, size));
+        return new UserReadSupport.Page<>(rows.getContent(), rows.getTotalElements(), page, size, rows.hasNext(), UserReadSupport.meta());
+    }
+
+    public boolean restore(UUID security, String version, String actor) {
+        return records.restore(security, version, actor) == 1;
+    }
+
     public void hide(UUID security, String version, String actor) {
         records.hide(security, version, actor);
     }

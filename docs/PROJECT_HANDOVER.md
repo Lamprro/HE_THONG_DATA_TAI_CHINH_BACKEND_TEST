@@ -1,3 +1,9 @@
+# 02/12/2026 — Quản lý dự báo đang hiển thị
+
+Admin → Vận hành AI → Local AI → Hiển thị cho người dùng đọc danh sách phân trang từ PostgreSQL, gồm cả dự báo đã ẩn. Admin chọn dự báo theo phiên bản và mã để đăng lần đầu. Ẩn và bật lại dùng bản đã lưu theo mã, sàn và phiên bản. Nút dừng ở chi tiết lượt huấn luyện gửi yêu cầu đến worker. API nguồn dữ liệu và worker Local AI giữ hai container riêng.
+
+Kiểm thử Java theo cấu hình CI với 274 bài đạt và 124 bài bỏ qua. Trong schema PostgreSQL cô lập, bài kiểm thử dùng kết quả VNM để kiểm tra đăng, phân trang, ẩn và bật lại. Chrome kiểm tra các thao tác Admin với API giả lập. Các bài thử không thay đổi trạng thái hiển thị trên production.
+
 # 02/12/2026 — Local AI trên Admin
 
 Java chuyển yêu cầu huấn luyện thủ công từ Admin sang `/api/market-suite/train`. Cấu hình lịch nhận `canonical` hoặc `monthly`. Trang huấn luyện và trang dự báo đọc hai lịch sử phân trang riêng trong dịch vụ Python. Lịch sử gọi dự báo lọc được theo mã. Các lệnh bật gói và hiển thị dự báo cho user vẫn do Admin thực hiện.

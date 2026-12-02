@@ -84,6 +84,25 @@ class AdminConsoleHttpTests {
     }
 
     @Test
+    void onlyAdminCanRestoreAnExistingLocalForecast() throws Exception {
+        var key = UUID.randomUUID();
+        var list = "/api/admin/local-ai/publications";
+        var url = "/api/admin/local-ai/market-suite/research-v1/prediction/VNM/visibility?exchange=HOSE";
+        mvc.perform(get(list)).andExpect(status().isUnauthorized());
+        mvc.perform(get(list).header("Authorization", OPERATOR)).andExpect(status().isOk());
+        var body = "{\"visible\":true}";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(url)
+                .header("Authorization", "Bearer " + TestJwt.accessToken("viewer", "USER"))
+                .contentType("application/json").content(body)).andExpect(status().isForbidden());
+        when(publications.security("VNM", "HOSE")).thenReturn(key);
+        when(publications.visible(key,"research-v1")).thenReturn(false,true);
+        when(publications.restore(key,"research-v1","operator")).thenReturn(true);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(url)
+                .header("Authorization", OPERATOR).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.visible").value(true));
+    }
+
+    @Test
     void localAiRequiresAdminAndAReason() throws Exception {
         mvc.perform(get("/api/admin/local-ai/jobs")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/local-ai/market-suite/calls")).andExpect(status().isUnauthorized());

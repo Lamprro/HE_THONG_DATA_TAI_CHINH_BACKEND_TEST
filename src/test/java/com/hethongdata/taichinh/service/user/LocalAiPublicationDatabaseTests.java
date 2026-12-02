@@ -39,10 +39,12 @@ class LocalAiPublicationDatabaseTests {
         String schema = "local_ai_test_" + UUID.randomUUID().toString().replace("-", "");
         db.execute("create schema " + schema);
         db.execute("set local search_path to " + schema);
-        db.execute("create table securities(id uuid primary key)");
+        db.execute("create table companies(id uuid primary key, legal_name text)");
+        db.execute("create table securities(id uuid primary key, company_id uuid, symbol text, exchange text)");
         db.execute(Files.readString(Path.of("src/main/resources/db/manual/V20261201_01__local_ai_public_forecasts.sql")));
         var id = UUID.randomUUID();
-        db.update("insert into securities values (?)", id);
+        db.update("insert into companies values (?, 'Vinamilk')", id);
+        db.update("insert into securities values (?, ?, 'VNM', 'HOSE')", id, id);
         var mapper = new ObjectMapper();
         var service = new LocalAiPublicationService(records, null, mapper);
         var raw = mapper.readTree(Files.readString(Path.of(System.getenv("LOCAL_AI_TEST_RESULT"))));
@@ -60,7 +62,14 @@ class LocalAiPublicationDatabaseTests {
         service.hide(id,"first","admin");
         assertThat(records.visible(id,"first")).isFalse();
         assertThat(records.published(id, PageRequest.of(0,10)).getContent()).containsExactly("{}");
-        service.show(id,"first","VNM",raw,"admin");
+        var managed = service.managed("vn", 0, 1);
+        assertThat(managed.total()).isEqualTo(2);
+        var hidden = service.managed("VNM", 0, 10).items().stream().filter(v -> v.getVersion().equals("first")).findFirst().orElseThrow();
+        assertThat(hidden.getCompany()).isEqualTo("Vinamilk");
+        assertThat(hidden.getVisible()).isFalse();
+        assertThat(service.managed("FPT", 0, 10).items()).isEmpty();
+        assertThat(service.restore(id,"first","admin")).isTrue();
+        assertThat(service.restore(id,"first","admin")).isFalse();
         assertThat(records.visible(id,"first")).isTrue();
     }
 }

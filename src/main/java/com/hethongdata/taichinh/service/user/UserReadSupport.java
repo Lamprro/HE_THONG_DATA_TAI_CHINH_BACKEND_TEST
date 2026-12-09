@@ -13,6 +13,12 @@ public class UserReadSupport {
   public record Meta(String timezone, String numberEncoding, Instant generatedAt, List<String> notes) {}
   public record Data<T>(T data, Meta meta) {}
   public record Page<T>(List<T> items, long total, int page, int size, boolean hasNext, Meta meta) {}
+  public static final class InvalidPaginationException extends RuntimeException {
+    private InvalidPaginationException(String message) {
+      super(message);
+    }
+  }
+
   public record Window(LocalDate from, LocalDate to) {
     public Instant start() { return from.atStartOfDay(ZONE).toInstant(); }
     public Instant until() { return to.plusDays(1).atStartOfDay(ZONE).toInstant(); }
@@ -47,7 +53,7 @@ public class UserReadSupport {
 
   public static void paging(int page, int size, int max) {
     if (page < 0 || size < 1 || size > max || (long) page * size > 10000)
-      throw new IllegalArgumentException("page >= 0, size 1.." + max + ", offset <= 10000 required");
+      throw new InvalidPaginationException("page >= 0, size 1.." + max + ", offset <= 10000 required");
   }
 
   public static String code(String value) {

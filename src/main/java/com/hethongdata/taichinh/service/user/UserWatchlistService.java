@@ -58,7 +58,7 @@ public class UserWatchlistService {
 
     @Transactional
     public WatchlistResponse addAccountItem(Authentication authentication, WatchlistItem input) {
-        AccountEntity account = requireAccount(authentication);
+        AccountEntity account = lockAccountForUpdate(authentication);
         WatchlistItem normalized = normalize(input);
         List<WatchlistItem> current = new ArrayList<>(loadAccountItems(account.getId()));
         boolean exists = current.stream()
@@ -81,7 +81,7 @@ public class UserWatchlistService {
 
     @Transactional
     public WatchlistResponse removeAccountItem(Authentication authentication, String symbol, String exchange) {
-        AccountEntity account = requireAccount(authentication);
+        AccountEntity account = lockAccountForUpdate(authentication);
         items.deleteByAccountIdAndExchangeAndSymbol(
                 account.getId(),
                 exchange.trim().toUpperCase(Locale.ROOT),
@@ -91,9 +91,11 @@ public class UserWatchlistService {
 
     @Transactional
     public WatchlistResponse replaceAccountWatchlist(Authentication authentication, List<WatchlistItem> rawItems) {
-        AccountEntity account = requireAccount(authentication);
+        AccountEntity account = lockAccountForUpdate(authentication);
         List<WatchlistItem> normalized = deduplicate(rawItems);
         items.deleteAllByAccountId(account.getId());
+        // Hibernate can otherwise queue the replacement inserts ahead of the deletes.
+        items.flush();
         Instant now = Instant.now();
         List<UserWatchlistItemEntity> entities = new ArrayList<>(normalized.size());
         for (int i = 0; i < normalized.size(); i++) {
@@ -107,7 +109,7 @@ public class UserWatchlistService {
 
     @Transactional
     public WatchlistResponse mergeGuestIntoAccount(Authentication authentication, String guestCookie) {
-        AccountEntity account = requireAccount(authentication);
+        AccountEntity account = lockAccountForUpdate(authentication);
         UUID guestId = parseUuid(guestCookie);
         if (guestId != null) {
             List<WatchlistItem> guestItems = loadGuestItems(guestId, false);
@@ -179,6 +181,11 @@ public class UserWatchlistService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account unavailable");
         }
         return candidates.getFirst();
+    }
+
+    private AccountEntity lockAccountForUpdate(Authentication authentication) {
+        return accounts.lockForWatchlistUpdate(requireAccount(authentication).getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account unavailable"));
     }
 
     private List<WatchlistItem> loadAccountItems(UUID accountId) {

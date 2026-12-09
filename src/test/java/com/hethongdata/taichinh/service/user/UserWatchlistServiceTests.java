@@ -52,6 +52,7 @@ class UserWatchlistServiceTests {
         UUID accountId = UUID.randomUUID();
         AccountEntity account = new AccountEntity(accountId, accountId, "alice", "alice@example.com", "ACTIVE", "hash", mock(RoleEntity.class));
         when(accounts.findTop2ByUsername("alice")).thenReturn(List.of(account));
+        when(accounts.lockForWatchlistUpdate(accountId)).thenReturn(Optional.of(account));
         when(items.findAllByAccountIdOrderByCreatedAtAsc(accountId)).thenReturn(List.of());
 
         UserWatchlistService service = new UserWatchlistService(accounts, items, redis, new ObjectMapper());
@@ -64,5 +65,25 @@ class UserWatchlistServiceTests {
         assertThat(result.items()).containsExactly(new WatchlistItem("VNM", "HOSE", "Vinamilk"));
         verify(items).insertIgnore(any(UUID.class), eq(accountId), eq("VNM"), eq("HOSE"), eq("Vinamilk"), any(Instant.class));
         verifyNoInteractions(redis);
+    }
+
+    @Test
+    void replacingWatchlistFlushesOldRowsBeforeInsertingOverlappingSymbols() {
+        var accounts = mock(AccountJpaRepository.class);
+        var items = mock(UserWatchlistItemJpaRepository.class);
+        UUID accountId = UUID.randomUUID();
+        var account = new AccountEntity(accountId, accountId, "alice", "alice@example.com", "ACTIVE", "hash", mock(RoleEntity.class));
+        when(accounts.findTop2ByUsername("alice")).thenReturn(List.of(account));
+        when(accounts.lockForWatchlistUpdate(accountId)).thenReturn(Optional.of(account));
+        var service = new UserWatchlistService(accounts, items, mock(StringRedisTemplate.class), new ObjectMapper());
+        var auth = UsernamePasswordAuthenticationToken.authenticated("alice", null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+        var listing = new WatchlistItem("VNM", "HOSE", "Vinamilk");
+
+        assertThat(service.replaceAccountWatchlist(auth, List.of(listing, listing)).items()).containsExactly(listing);
+        var writes = inOrder(accounts, items);
+        writes.verify(accounts).lockForWatchlistUpdate(accountId);
+        writes.verify(items).deleteAllByAccountId(accountId);
+        writes.verify(items).flush();
+        writes.verify(items).saveAll(argThat(rows -> rows.iterator().next().getSymbol().equals("VNM")));
     }
 }

@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.forecast;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.forecast.*;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos.*;
-import com.hethongdata.taichinh.repository.jdbc.forecast.ForecastContextQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.forecast.ForecastContextQueryRepository;
 import com.hethongdata.taichinh.service.financial.FinancialRatioCalculator;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import com.hethongdata.taichinh.service.llm.LlmJson;
@@ -474,7 +474,12 @@ public class ForecastContextService {
         || !"OHLCV".equals(row.get("entity_type"))) return null;
     if ("market_price.v1".equals(body.path("schema_version").asText())
         && !MarketPricePayloadParser.hasVndUnit(body)) return null;
-    Instant fetched = ((java.sql.Timestamp) row.get("fetched_at")).toInstant();
+    Instant fetched = switch (row.get("fetched_at")) {
+      case Instant instant -> instant;
+      case java.time.OffsetDateTime offset -> offset.toInstant();
+      case java.sql.Timestamp timestamp -> timestamp.toInstant();
+      default -> throw new IllegalStateException("Invalid raw-payload timestamp");
+    };
     var batch =
         priceParser.parse(body, "OHLCV", Objects.toString(row.get("source_symbol"), symbol), fetched);
     if (!symbol.equals(batch.symbol())) return null;

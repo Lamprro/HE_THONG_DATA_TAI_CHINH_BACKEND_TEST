@@ -1,35 +1,30 @@
 package com.hethongdata.taichinh.repository.support;
 
-import java.sql.Connection;
-import java.sql.SQLException;
-import javax.sql.DataSource;
+import jakarta.persistence.EntityManagerFactory;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class AdvisoryLockRepository {
-  private final DataSource dataSource;
+  private final EntityManagerFactory factory;
 
-  public AdvisoryLockRepository(DataSource dataSource) {
-    this.dataSource = dataSource;
+  public AdvisoryLockRepository(EntityManagerFactory factory) {
+    this.factory = factory;
   }
 
-  public Connection openConnection() throws SQLException {
-    return dataSource.getConnection();
-  }
-
-  public boolean tryLock(Connection connection, String key) throws SQLException {
-    try (var query = connection.prepareStatement("select pg_try_advisory_lock(hashtext(?))")) {
-      query.setString(1, key);
-      try (var result = query.executeQuery()) {
-        return result.next() && result.getBoolean(1);
+  public <T> T whileHoldingLock(String key, Supplier<T> work, Supplier<T> onBusy) {
+    try (var entities = factory.createEntityManager()) {
+      var transaction = entities.getTransaction();
+      transaction.begin();
+      try {
+        boolean locked = Boolean.TRUE.equals(entities.createNativeQuery(
+                "select pg_try_advisory_xact_lock(hashtext(:key))")
+            .setParameter("key", key)
+            .getSingleResult());
+        return locked ? work.get() : onBusy.get();
+      } finally {
+        if (transaction.isActive()) transaction.rollback();
       }
-    }
-  }
-
-  public void unlock(Connection connection, String key) throws SQLException {
-    try (var query = connection.prepareStatement("select pg_advisory_unlock(hashtext(?))")) {
-      query.setString(1, key);
-      query.execute();
     }
   }
 }

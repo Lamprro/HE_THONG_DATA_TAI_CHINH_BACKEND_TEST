@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.hethongdata.taichinh.repository.jdbc.llm.PromptTemplateJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.llm.PromptTemplateJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -14,11 +14,11 @@ public class LlmPromptCatalog {
     public static final List<String> TASKS = List.of("NEWS_SUMMARY", "NEWS_DETAIL", "NEWS_FINANCIAL_FACTS");
     public record Template(UUID id, String task, String version, String prompt,
                            JsonNode requestSchema, JsonNode responseSchema, String checksum) {}
-    private final PromptTemplateJdbcRepository repository;
+    private final PromptTemplateJpaRepository repository;
     private final LlmJson json;
     private final ChecksumService hashes;
 
-    public LlmPromptCatalog(PromptTemplateJdbcRepository repository, LlmJson json, ChecksumService hashes) {
+    public LlmPromptCatalog(PromptTemplateJpaRepository repository, LlmJson json, ChecksumService hashes) {
         this.repository=repository; this.json=json; this.hashes=hashes;
     }
 
@@ -49,16 +49,16 @@ public class LlmPromptCatalog {
 
     public Template active(String task) {
         if (!TASKS.contains(task)) throw new IllegalArgumentException("Unsupported NEWS task: "+task);
-        var record = repository.findActiveByTaskAndDomain(task, "NEWS")
+        var record = repository.findByEnabledTrueAndTaskCodeAndInputDomain(task, "NEWS")
                 .orElseThrow(() -> new IllegalArgumentException("No active prompt: "+task));
-        return new Template(record.id(), task, record.version(), record.systemPrompt(),
-                json.read(record.requestSchema()), json.read(record.responseSchema()), record.checksum());
+        return new Template(record.getId(), task, record.getVersion(), record.getSystemPrompt(),
+                record.getRequestSchema(), record.getResponseSchema(), record.getChecksum());
     }
 
     public List<Template> activeTemplates() {
-        return repository.findActiveByDomain("NEWS").stream()
-                .map(r -> new Template(r.id(), r.taskCode(), r.version(), r.systemPrompt(),
-                        json.read(r.requestSchema()), json.read(r.responseSchema()), r.checksum()))
+        return repository.findByEnabledTrueAndInputDomainOrderByTaskCode("NEWS").stream()
+                .map(r -> new Template(r.getId(), r.getTaskCode(), r.getVersion(), r.getSystemPrompt(),
+                        r.getRequestSchema(), r.getResponseSchema(), r.getChecksum()))
                 .toList();
     }
 }

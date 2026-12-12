@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.hethongdata.taichinh.repository.jdbc.news.NewsLlmQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.news.NewsLlmQueryRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import org.springframework.stereotype.Service;
 import java.util.*;
@@ -84,7 +84,7 @@ public class NewsLlmService {
         return store.finish(claim.runId(),article,template,context,inputHash,reply,output,errors,elapsed(start));
     }
     public List<LlmRunStore.Outcome> validatePending(int limit) {
-        var runs=newsRepo.findPendingValidationRuns(limit);
+        var runs=newsRepo.findPendingValidationRuns(Math.max(1, Math.min(50, limit)));
         return runs.stream().map(store::revalidate).toList();
     }
     private int elapsed(long start) {return (int)Math.min(Integer.MAX_VALUE,(System.nanoTime()-start)/1_000_000);}
@@ -121,6 +121,6 @@ public class NewsLlmService {
         try {summaryPolicy=validations.fingerprint("NEWS_SUMMARY");detailPolicy=validations.fingerprint("NEWS_DETAIL");
             financialPolicy=validations.fingerprint("NEWS_FINANCIAL_FACTS");}
         catch(IllegalStateException e) {return List.of();}
-        return newsRepo.findCandidates(gateway.routingKey(),summaryPolicy,detailPolicy,financialPolicy,limit);
+        return newsRepo.findCandidates(gateway.routingKey(),summaryPolicy,detailPolicy,financialPolicy,Math.max(1, Math.min(20, limit)));
     }
 }

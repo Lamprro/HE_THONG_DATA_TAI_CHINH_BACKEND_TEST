@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.user;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.hethongdata.taichinh.repository.jdbc.user.UserNewsQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.user.UserNewsQueryRepository;
 import com.hethongdata.taichinh.service.forecast.ForecastRunStore;
 import com.hethongdata.taichinh.service.llm.LlmRunStore;
 import java.time.*;

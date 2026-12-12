@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service.user;
 
-import com.hethongdata.taichinh.repository.jdbc.user.UserFinancialQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.user.UserFinancialQueryRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;

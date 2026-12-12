@@ -169,10 +169,13 @@ class ForecastPipelineIntegrationTests {
     }
   }
 
+  @MockitoBean org.springframework.data.redis.core.StringRedisTemplate redis;
+  @MockitoBean org.springframework.data.redis.core.HashOperations<String, String, String> schedulerSettings;
   @Autowired JdbcTemplate db;
   @Autowired LlmJson json;
   @Autowired ForecastPromptService prompts;
   @Autowired ForecastContextService contexts;
+  @Autowired NewsLlmContext newsContext;
   @Autowired FinancialForecastService service;
   @Autowired ForecastRunStore store;
   @Autowired TestRestTemplate http;
@@ -208,6 +211,8 @@ class ForecastPipelineIntegrationTests {
 
   @BeforeEach
   void setup() throws Exception {
+    doReturn(false).when(redis).hasKey(org.mockito.ArgumentMatchers.anyString());
+    doReturn(schedulerSettings).when(redis).opsForHash();
     db.update("DELETE FROM validation_results");
     db.update("DELETE FROM llm_results");
     db.update("DELETE FROM llm_runs");
@@ -475,7 +480,7 @@ class ForecastPipelineIntegrationTests {
       UUID article=db.queryForObject("SELECT id FROM news_articles WHERE canonical_url='https://cafef.vn/isolated-metadata-flow.chn'",UUID.class);
       assertThat(db.queryForObject("SELECT content_text FROM news_articles WHERE id=?",String.class,article)).isNull();
       assertThat(db.queryForObject("SELECT count(*) FROM news_article_companies WHERE news_article_id=?",Integer.class,article)).isEqualTo(1);
-      assertThat(new NewsLlmContext(new com.hethongdata.taichinh.repository.jdbc.news.NewsLlmQueryRepository(db),json,new com.hethongdata.taichinh.service.ingestion.ChecksumService())
+      assertThat(newsContext
           .build(article,"NEWS_SUMMARY").issues()).contains("BODY_MISSING_OR_TOO_SHORT");
       assertThat(db.queryForObject("SELECT count(*) FROM validation_results WHERE raw_payload_id=? AND result_status='FAIL' AND severity='ERROR'",Integer.class,fetched)).isZero();
       reset(external);

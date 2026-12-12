@@ -2,7 +2,7 @@ package com.hethongdata.taichinh.service.market;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
-import com.hethongdata.taichinh.repository.jdbc.market.SupplementaryDataJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.market.SupplementaryDataJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.*;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import java.sql.Timestamp;
@@ -13,13 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SupplementaryDataPersistenceService {
-    private final SupplementaryDataJdbcRepository repo;
+    private final SupplementaryDataJpaRepository repo;
     private final DataVersionJpaRepository versions;
     private final RawPayloadJpaRepository raws;
     private final IngestionRunJpaRepository runs;
     private final ObjectMapper mapper;
 
-    public SupplementaryDataPersistenceService(SupplementaryDataJdbcRepository repo, DataVersionJpaRepository versions,
+    public SupplementaryDataPersistenceService(SupplementaryDataJpaRepository repo, DataVersionJpaRepository versions,
             RawPayloadJpaRepository raws, IngestionRunJpaRepository runs, ObjectMapper mapper) {
         this.repo = repo;
         this.versions = versions;

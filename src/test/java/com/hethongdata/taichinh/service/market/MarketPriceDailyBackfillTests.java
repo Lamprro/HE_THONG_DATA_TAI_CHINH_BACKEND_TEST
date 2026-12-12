@@ -7,7 +7,6 @@ import com.hethongdata.taichinh.entity.MarketPriceEntity;
 import com.hethongdata.taichinh.entity.ingestion.*;
 import com.hethongdata.taichinh.entity.master.SecurityEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.jdbc.market.MarketPriceBatchInsertJdbcRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.*;
 import com.hethongdata.taichinh.repository.jpa.market.MarketPriceJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.master.SecurityJpaRepository;
@@ -24,8 +23,7 @@ class MarketPriceDailyBackfillTests {
         var raws=mock(RawPayloadJpaRepository.class);var runs=mock(IngestionRunJpaRepository.class);
         var sources=mock(DataSourceJpaRepository.class);var securities=mock(SecurityJpaRepository.class);
         var prices=mock(MarketPriceJpaRepository.class);
-        var jdbc=mock(org.springframework.jdbc.core.JdbcTemplate.class);
-        var writes=new MarketPriceWorkflowPersistenceService(versions,raws,runs,sources,securities,prices,new MarketPricePayloadParser(),json,new MarketPriceBatchInsertJdbcRepository(jdbc));
+        var writes=new MarketPriceWorkflowPersistenceService(versions,raws,runs,sources,securities,prices,new MarketPricePayloadParser(),json);
         var security=SecurityEntity.create(UUID.randomUUID(),"FPT","HOSE","STOCK",null,"VND",null,null,null,null,true,true);
         ReflectionTestUtils.setField(security,"id",UUID.randomUUID());
         when(securities.findById(security.getId())).thenReturn(Optional.of(security));
@@ -36,12 +34,15 @@ class MarketPriceDailyBackfillTests {
         ReflectionTestUtils.setField(preferred,"id",1L);ReflectionTestUtils.setField(preferred,"priority",(short)20);
         when(sources.findById(11L)).thenReturn(Optional.of(direct));when(sources.findById(1L)).thenReturn(Optional.of(preferred));
         var stored=new ArrayList<MarketPriceEntity>();
-        when(jdbc.batchUpdate(anyString(), anyCollection(), anyInt(), any(org.springframework.jdbc.core.ParameterizedPreparedStatementSetter.class)))
-                .thenAnswer(call -> {
-                    Collection<MarketPriceEntity> inserted=call.getArgument(1);
-                    for (var entity:inserted) {ReflectionTestUtils.setField(entity,"id",(long)stored.size()+1);stored.add(entity);}
-                    return new int[][]{new int[inserted.size()]};
-                });
+        when(prices.saveAllAndFlush(any())).thenAnswer(call -> {
+            List<MarketPriceEntity> inserted = call.getArgument(0);
+            for (var entity : inserted) {
+                if (entity.getId() != null) continue;
+                ReflectionTestUtils.setField(entity,"id",(long)stored.size()+1);
+                stored.add(entity);
+            }
+            return inserted;
+        });
         when(prices.findBySecurityIdAndIntervalCodeAndPriceTimestampBetween(eq(security.getId()),eq("1d"),any(),any()))
                 .thenAnswer(call->List.copyOf(stored));
         when(prices.saveAndFlush(any())).thenAnswer(call->{MarketPriceEntity e=call.getArgument(0);

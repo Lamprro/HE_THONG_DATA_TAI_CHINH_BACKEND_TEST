@@ -118,4 +118,15 @@ public class ValidationResultEntity {
         entity.checkedAt = Instant.now();
         return entity;
     }
+
+    public static ValidationResultEntity forLlmOutput(
+            Long ruleId, String ruleCode, String severity, UUID runId, UUID roundId, String status,
+            com.fasterxml.jackson.databind.JsonNode snapshot, String observedValue, String message) {
+        var result = create(ruleId, ruleCode, severity, null, null, status, observedValue, "PASS", message);
+        result.validationTarget = "LLM_OUTPUT";
+        result.llmRunId = runId;
+        result.validationRoundId = roundId;
+        result.ruleSnapshot = snapshot;
+        return result;
+    }
 }

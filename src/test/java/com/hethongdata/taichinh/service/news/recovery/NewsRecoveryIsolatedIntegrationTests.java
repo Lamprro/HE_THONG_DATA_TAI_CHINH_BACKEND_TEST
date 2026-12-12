@@ -72,7 +72,9 @@ class NewsRecoveryIsolatedIntegrationTests {
         s.execute("INSERT INTO " + table + " SELECT * FROM public." + table);
       s.execute(
           "INSERT INTO news_articles SELECT * FROM public.news_articles WHERE dedup_status='UNIQUE'"
-              + " AND length(content_text)>1000 AND canonical_url NOT LIKE '%real-db-%' ORDER BY"
+              + " AND length(content_text) BETWEEN 1001 AND 150000 AND published_at IS NOT NULL"
+              + " AND position('Giá hiện tại Thay đổi Xem hồ sơ doanh nghiệp TIN MỚI' in content_text)=0"
+              + " AND canonical_url NOT LIKE '%real-db-%' ORDER BY"
               + " published_at DESC LIMIT 2");
       s.execute(
           "INSERT INTO news_article_companies SELECT * FROM public.news_article_companies WHERE"
@@ -115,6 +117,8 @@ class NewsRecoveryIsolatedIntegrationTests {
   @Autowired NewsRecoveryStore store;
   @Autowired NewsRecoveryService service;
   @Autowired NewsRecoveryCatalog catalog;
+  @MockitoBean org.springframework.data.redis.core.StringRedisTemplate redis;
+  @MockitoBean org.springframework.data.redis.core.HashOperations<String, String, String> schedulerSettings;
   @Autowired JdbcTemplate db;
   @Autowired LlmJson json;
   @Autowired TestRestTemplate http;
@@ -125,6 +129,8 @@ class NewsRecoveryIsolatedIntegrationTests {
 
   @BeforeEach
   void setup() throws Exception {
+    doReturn(false).when(redis).hasKey(org.mockito.ArgumentMatchers.anyString());
+    doReturn(schedulerSettings).when(redis).opsForHash();
     db.update("DELETE FROM validation_results");
     db.update("DELETE FROM llm_results");
     db.update("DELETE FROM llm_runs");
@@ -227,7 +233,8 @@ class NewsRecoveryIsolatedIntegrationTests {
         post(
             "/runs/" + run + "/approve",
             new ReviewRequest("test reviewer", "Inspected source in isolated test"));
-    assertThat(response.getBody().path("status").asText()).isEqualTo("APPROVED");
+    assertThat(response.getBody().path("status").asText())
+        .as("Approval outcome: %s", response.getBody()).isEqualTo("APPROVED");
     assertThat(store.article(article).path("content_text").asText()).isEqualTo(body);
     assertThat(store.run(run).requestMetadata().path("source").path("content_text").isNull())
         .isTrue();

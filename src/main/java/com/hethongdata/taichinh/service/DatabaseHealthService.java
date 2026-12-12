@@ -21,12 +21,6 @@ public class DatabaseHealthService {
     return thread;
   });
 
-  public DatabaseHealthService(javax.sql.DataSource dataSource,
-      @Value("${financial.health.database-timeout:2s}") Duration timeout) {
-    this(new DatabaseProbeRepository(dataSource), timeout);
-  }
-
-  @org.springframework.beans.factory.annotation.Autowired
   public DatabaseHealthService(DatabaseProbeRepository probeRepository,
       @Value("${financial.health.database-timeout:2s}") Duration timeout) {
     if (timeout.isNegative() || timeout.isZero() || timeout.compareTo(Duration.ofSeconds(10)) > 0)
@@ -50,7 +44,7 @@ public class DatabaseHealthService {
     try {
       return probe.get(Math.max(1, timeout.toMillis()), TimeUnit.MILLISECONDS);
     } catch (TimeoutException e) {
-      // Share the existing probe until JDBC exits; a pool wait may ignore interruption.
+      // Share the existing probe until the database call exits; a pool wait may ignore interruption.
       return down("TIMEOUT");
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();

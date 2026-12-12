@@ -1,25 +1,23 @@
 package com.hethongdata.taichinh.repository.support;
 
-import java.sql.SQLException;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Duration;
-import javax.sql.DataSource;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class DatabaseProbeRepository {
-  private final DataSource dataSource;
+  private final EntityManagerFactory factory;
 
-  public DatabaseProbeRepository(DataSource dataSource) {
-    this.dataSource = dataSource;
+  public DatabaseProbeRepository(EntityManagerFactory factory) {
+    this.factory = factory;
   }
 
-  public boolean probe(Duration timeout) throws SQLException {
-    try (var connection = dataSource.getConnection();
-         var statement = connection.createStatement()) {
-      statement.setQueryTimeout((int) Math.max(1, (timeout.toMillis() + 999) / 1000));
-      try (var result = statement.executeQuery("SELECT 1")) {
-        return result.next() && result.getInt(1) == 1;
-      }
+  public boolean probe(Duration timeout) {
+    try (var entities = factory.createEntityManager()) {
+      var value = entities.createNativeQuery("SELECT 1")
+          .setHint("jakarta.persistence.query.timeout", (int) timeout.toMillis())
+          .getSingleResult();
+      return value instanceof Number number && number.intValue() == 1;
     }
   }
 }

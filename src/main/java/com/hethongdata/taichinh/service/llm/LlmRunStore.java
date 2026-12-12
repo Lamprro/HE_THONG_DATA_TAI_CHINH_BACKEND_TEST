@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.llm;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.LlmRunSummary;
-import com.hethongdata.taichinh.repository.jdbc.llm.LlmRunJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.llm.LlmRunJpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
@@ -11,12 +11,12 @@ import java.util.*;
 @Service
 public class LlmRunStore {
     public record Outcome(String status,UUID runId,UUID resultId,List<String> issues) {}
-    private final LlmRunJdbcRepository repo;
+    private final LlmRunJpaRepository repo;
     private final LlmJson json;
     private final NewsLlmContext contexts;
     private final LlmValidationService validations;
     private final com.hethongdata.taichinh.service.ingestion.ChecksumService hashes;
-    public LlmRunStore(LlmRunJdbcRepository repo,LlmJson json,NewsLlmContext contexts,LlmValidationService validations,
+    public LlmRunStore(LlmRunJpaRepository repo,LlmJson json,NewsLlmContext contexts,LlmValidationService validations,
             com.hethongdata.taichinh.service.ingestion.ChecksumService hashes) {
         this.repo=repo;this.json=json;this.contexts=contexts;this.validations=validations;
         this.hashes=hashes;

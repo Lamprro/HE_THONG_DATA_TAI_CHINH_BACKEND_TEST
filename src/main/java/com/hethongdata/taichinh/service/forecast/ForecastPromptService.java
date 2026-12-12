@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service.forecast;
 
-import com.hethongdata.taichinh.repository.jdbc.llm.PromptTemplateJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.llm.PromptTemplateJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import com.hethongdata.taichinh.service.llm.*;
 import java.util.*;
@@ -11,11 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ForecastPromptService {
   public static final String TASK = "FINANCIAL_SCENARIOS";
-  private final PromptTemplateJdbcRepository repository;
+  private final PromptTemplateJpaRepository repository;
   private final LlmJson json;
   private final ChecksumService hashes;
 
-  public ForecastPromptService(PromptTemplateJdbcRepository repository, LlmJson json, ChecksumService hashes) {
+  public ForecastPromptService(PromptTemplateJpaRepository repository, LlmJson json, ChecksumService hashes) {
     this.repository = repository;
     this.json = json;
     this.hashes = hashes;
@@ -50,23 +50,23 @@ public class ForecastPromptService {
   }
 
   public LlmPromptCatalog.Template active() {
-    var record = repository.findActiveByTaskAndDomain(TASK, "FINANCIAL")
+    var record = repository.findByEnabledTrueAndTaskCodeAndInputDomain(TASK, "FINANCIAL")
         .orElseThrow(() -> new IllegalArgumentException("Forecast template not seeded or disabled"));
     return new LlmPromptCatalog.Template(
-        record.id(),
+        record.getId(),
         TASK,
-        record.version(),
-        record.systemPrompt(),
-        json.read(record.requestSchema()),
-        json.read(record.responseSchema()),
-        record.checksum());
+        record.getVersion(),
+        record.getSystemPrompt(),
+        record.getRequestSchema(),
+        record.getResponseSchema(),
+        record.getChecksum());
   }
 
   @Transactional
   public com.hethongdata.taichinh.dto.forecast.ForecastDtos.TemplateState enabled(
       UUID id, boolean enabled) {
     repository.lockPrompt(TASK);
-    if (!repository.existsByIdAndTask(id, TASK)) {
+    if (!repository.existsByIdAndTaskCode(id, TASK)) {
       throw new IllegalArgumentException("Forecast template not found");
     }
     if (enabled) {
@@ -77,9 +77,9 @@ public class ForecastPromptService {
   }
 
   public List<com.hethongdata.taichinh.dto.forecast.ForecastDtos.TemplateSummary> list() {
-    return repository.listSummariesByTask(TASK).stream()
+    return repository.findByTaskCodeOrderByCreatedAtDescIdAsc(TASK).stream()
         .map(r -> new com.hethongdata.taichinh.dto.forecast.ForecastDtos.TemplateSummary(
-            r.id(), r.version(), r.enabled(), r.checksum(), r.description()))
+            r.getId(), r.getVersion(), r.isEnabled(), r.getChecksum(), r.getDescription()))
         .toList();
   }
 }

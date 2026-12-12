@@ -1,15 +1,15 @@
 package com.hethongdata.taichinh.service.macro;
 
-import com.hethongdata.taichinh.repository.jdbc.macro.MacroQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.macro.MacroSeriesJpaRepository;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
 @Service
 public class MacroCoverageService {
-  private final MacroQueryRepository repository;
+  private final MacroSeriesJpaRepository repository;
 
-  public MacroCoverageService(MacroQueryRepository repository) {
+  public MacroCoverageService(MacroSeriesJpaRepository repository) {
     this.repository = repository;
   }
 

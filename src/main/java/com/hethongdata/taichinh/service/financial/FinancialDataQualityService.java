@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service.financial;
 
-import com.hethongdata.taichinh.repository.jdbc.financial.FinancialQualityQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.financial.FinancialQualityQueryRepository;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
@@ -26,9 +26,11 @@ public class FinancialDataQualityService {
  }
 
  public List<Map<String, Object>> coverage() {
-  var coverage = qualityRepo.findCoverage();
-  coverage.forEach(row -> row.put("trainingStatus", "REQUIRES_VALUE_VINTAGE_REVIEW"));
-  return coverage;
+  return qualityRepo.findCoverage().stream().map(row -> {
+   Map<String, Object> result = new LinkedHashMap<>(row);
+   result.put("trainingStatus", "REQUIRES_VALUE_VINTAGE_REVIEW");
+   return result;
+  }).toList();
  }
 
  public Map<String, Object> gaps(String symbol, String type, LocalDate from, LocalDate to) {

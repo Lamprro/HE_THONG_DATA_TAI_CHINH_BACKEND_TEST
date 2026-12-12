@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.forecast;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.forecast.*;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos.*;
-import com.hethongdata.taichinh.repository.jdbc.forecast.ForecastRunJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.forecast.ForecastRunJpaRepository;
 import com.hethongdata.taichinh.service.llm.*;
 import java.time.LocalDate;
 import java.util.*;
@@ -12,14 +12,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ForecastRunStore {
-  private final ForecastRunJdbcRepository repo;
+  private final ForecastRunJpaRepository repo;
   private final LlmJson json;
   private final ForecastContextService contexts;
   private final ForecastValidationService validations;
   private final com.hethongdata.taichinh.service.ingestion.ChecksumService hashes;
 
   public ForecastRunStore(
-      ForecastRunJdbcRepository repo,
+      ForecastRunJpaRepository repo,
       LlmJson json,
       ForecastContextService contexts,
       ForecastValidationService validations,

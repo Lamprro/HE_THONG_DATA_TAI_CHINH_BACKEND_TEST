@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.market;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.hethongdata.taichinh.repository.jdbc.market.TrainingQualityQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.market.TrainingQualityQueryRepository;
 import com.hethongdata.taichinh.service.financial.FinancialStatementMetadata;
 import java.sql.Timestamp;
 import java.util.*;
@@ -29,13 +29,19 @@ public class TrainingDataQualityService {
             var root = json.readTree((String) raw.get("body")); String provider = root.path("provider").asText();
             if (!Set.of("vndirect", "cafef").contains(provider)) continue;
             try {
-                var rows = parser.parse(root, (String) raw.get("entity_type"), symbol, ((Timestamp) raw.get("fetched_at")).toInstant()).rows();
+                var fetchedAt = switch (raw.get("fetched_at")) {
+                    case java.time.Instant instant -> instant;
+                    case java.time.OffsetDateTime offset -> offset.toInstant();
+                    case Timestamp timestamp -> timestamp.toInstant();
+                    default -> throw new IllegalArgumentException("Invalid raw-payload timestamp");
+                };
+                var rows = parser.parse(root, (String) raw.get("entity_type"), symbol, fetchedAt).rows();
                 var metadata = json.createObjectNode().put("contract", "price.source-review.v1").put("provider", provider)
                     .put("currency", "VND").put("sourceRawId", raw.get("id").toString())
                     .put("adjustmentMethod", "UNKNOWN").put("historicalVintageVerified", false)
                     .put("limitation", "Provider adjusted close is a current source vintage; corporate actions and past revisions are not certified");
                 var args = new ArrayList<Object[]>();
-                for (var row : rows) if (row.adjustedClose() != null) args.add(new Object[]{metadata.toString(), raw.get("fetched_at"), security,
+                for (var row : rows) if (row.adjustedClose() != null) args.add(new Object[]{metadata.toString(), Timestamp.from(fetchedAt), security,
                     raw.get("id"), Timestamp.from(row.timestamp()), row.open(), row.high(), row.low(), row.close(), row.adjustedClose()});
                 int[] counts = repo.batchUpdateMarketPrices(args);
                 for (int count : counts) if (count > 0) annotated += count;

@@ -26,6 +26,8 @@ public interface ValidationResultJpaRepository extends JpaRepository<ValidationR
 
     boolean existsByRawPayloadId(UUID rawPayloadId);
 
+    boolean existsByRawPayloadIdAndRuleCodeAndStatus(UUID rawPayloadId, String ruleCode, String status);
+
     List<ValidationResultEntity> findByRawPayloadIdOrderByCheckedAtAsc(UUID rawPayloadId);
 
     List<ValidationResultEntity> findAllByOrderByCheckedAtDesc(Pageable pageable);
@@ -46,4 +48,7 @@ public interface ValidationResultJpaRepository extends JpaRepository<ValidationR
 
     boolean existsByIngestionRunIdAndStatusAndRuleCode(
             UUID ingestionRunId, String status, String ruleCode);
+
+    List<ValidationResultEntity> findByLlmRunIdAndValidationRoundIdAndValidationTarget(
+            UUID llmRunId, UUID validationRoundId, String validationTarget);
 }

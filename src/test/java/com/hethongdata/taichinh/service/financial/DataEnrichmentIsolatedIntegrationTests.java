@@ -5,7 +5,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.entity.ingestion.*;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.jdbc.financial.FinancialMetricJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.financial.FinancialMetricJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.*;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
@@ -25,6 +25,8 @@ class DataEnrichmentIsolatedIntegrationTests {
     static final String SCHEMA="data_enrichment_test_"+UUID.randomUUID().toString().replace("-","");
     static final UUID COMPANY=UUID.randomUUID(),SECURITY=UUID.randomUUID(),PERIOD=UUID.randomUUID();
     static JdbcTemplate admin,db;static TransactionTemplate tx;
+    static org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean factory;
+    static FinancialMetricJpaRepository metrics;
     final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
     final DataVersionJpaRepository versions=mock(DataVersionJpaRepository.class);
     final RawPayloadJpaRepository raws=mock(RawPayloadJpaRepository.class);
@@ -44,7 +46,18 @@ class DataEnrichmentIsolatedIntegrationTests {
         admin.execute("INSERT INTO "+SCHEMA+".metric_definitions SELECT * FROM public.metric_definitions");
         String scoped=url.contains("currentSchema=")?url.replaceAll("currentSchema=[^&]+","currentSchema="+SCHEMA)
                 :url+(url.contains("?")?"&":"?")+"currentSchema="+SCHEMA;
-        var ds=source(scoped,p);db=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var ds=source(scoped,p);
+        db=new JdbcTemplate(ds);
+        factory = new org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean();
+        factory.setDataSource(ds);
+        factory.setPackagesToScan("com.hethongdata.taichinh.entity");
+        factory.setJpaVendorAdapter(new org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter());
+        factory.afterPropertiesSet();
+        var emf = factory.getObject();
+        tx = new TransactionTemplate(new org.springframework.orm.jpa.JpaTransactionManager(emf));
+        var manager = org.springframework.orm.jpa.SharedEntityManagerCreator.createSharedEntityManager(emf);
+        metrics = new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(manager)
+                .getRepository(FinancialMetricJpaRepository.class);
         assertThat(db.queryForObject("SELECT current_schema()",String.class)).isEqualTo(SCHEMA);
         db.update("INSERT INTO companies(id,company_code,legal_name) VALUES (?,?,?)",COMPANY,"FIXTURE","Isolated fixture company");
         db.update("INSERT INTO securities(id,company_id,symbol,exchange,security_type,currency) VALUES (?,?,?,'HOSE','STOCK','VND')",SECURITY,COMPANY,"FPT");
@@ -52,11 +65,12 @@ class DataEnrichmentIsolatedIntegrationTests {
         db.update("INSERT INTO data_sources(id,code,name,source_type,provider,priority,is_official,license_status,is_active) VALUES (11,'VNDIRECT','Fixture source','API','vndirect',100,false,'UNKNOWN',true)");
     }
     @AfterAll static void cleanup() {
+        if (factory != null) factory.destroy();
         if(admin!=null && SCHEMA.matches("data_enrichment_test_[a-f0-9]{32}"))admin.execute("DROP SCHEMA "+SCHEMA+" CASCADE");
     }
     @BeforeEach void empty() {db.execute("TRUNCATE financial_metrics,financial_statement_items,financial_statements,raw_payloads,data_versions");}
     FinancialMetricBuildPersistenceService writer() {
-        return new FinancialMetricBuildPersistenceService(new FinancialMetricJdbcRepository(db),versions,raws,runs,json,new ChecksumService());
+        return new FinancialMetricBuildPersistenceService(metrics,versions,raws,runs,json,new ChecksumService());
     }
     DataVersionEntity batch(List<RawPayloadEntity> payloads) {
         var version=DataVersionEntity.acceptedForRun("FINANCIAL_METRIC",UUID.randomUUID(),payloads.size(),"fixture-hash");
@@ -120,7 +134,7 @@ class DataEnrichmentIsolatedIntegrationTests {
     @Test void historicalRatiosKeepInputsAndAreIdempotentAcrossEightFormulas() {
         statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","100","LIABILITIES","60","OWNERS_EQUITY","40","CURRENT_ASSETS","20","SHORT_TERM_LIABILITIES","10","CASH_AND_CASH_EQUIVALENTS","2"));
         statement("INCOME_STATEMENT",Map.of("NET_SALES","200","NET_PROFIT_AFTER_TAX","10","GROSS_PROFIT","30","NET_PROFIT_FROM_OPERATING_ACTIVITIES","25"));
-        var service=new HistoricalFinancialMetricService(new FinancialMetricJdbcRepository(db),new FinancialRatioCalculator(),json,new ChecksumService());
+        var service=new HistoricalFinancialMetricService(metrics,new FinancialRatioCalculator(),json,new ChecksumService());
         var req=new HistoricalFinancialMetricService.Request("FPT",LocalDate.of(2016,1,1),LocalDate.of(2016,12,31));
         assertThat(tx.execute(s->service.calculate(req)).inserted()).isEqualTo(8);
         assertThat(tx.execute(s->service.calculate(req)).unchanged()).isEqualTo(8);
@@ -130,7 +144,7 @@ class DataEnrichmentIsolatedIntegrationTests {
     @Test void refusesToDeriveFromUnactivatedSourceVersions() {
         statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","100","LIABILITIES","60","OWNERS_EQUITY","40"));
         db.update("UPDATE data_versions SET status='REJECTED'");
-        var service=new HistoricalFinancialMetricService(new FinancialMetricJdbcRepository(db),new FinancialRatioCalculator(),json,new ChecksumService());
+        var service=new HistoricalFinancialMetricService(metrics,new FinancialRatioCalculator(),json,new ChecksumService());
         var req=new HistoricalFinancialMetricService.Request("FPT",LocalDate.of(2016,1,1),LocalDate.of(2016,12,31));
         assertThat(tx.execute(s->service.calculate(req)).inserted()).isZero();
         assertThat(db.queryForObject("SELECT count(*) FROM financial_metrics",Integer.class)).isZero();
@@ -138,14 +152,14 @@ class DataEnrichmentIsolatedIntegrationTests {
 
     @Test void legacyCalculateJobUsesAuditedCanonicalWriterAndReplayKeepsHistory() {
         statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","100","LIABILITIES","60","OWNERS_EQUITY","40"));
-        var actual=new HistoricalFinancialMetricService(new FinancialMetricJdbcRepository(db),new FinancialRatioCalculator(),json,new ChecksumService());
+        var actual=new HistoricalFinancialMetricService(metrics,new FinancialRatioCalculator(),json,new ChecksumService());
         var audit=mock(com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository.class);
         var run=mock(IngestionRunEntity.class);var job=mock(IngestionJobEntity.class);
         UUID id=UUID.randomUUID();when(run.getId()).thenReturn(id);
         when(job.getParameters()).thenReturn(json.createObjectNode().put("symbol","FPT")
                 .put("startDate","2016-01-01").put("endDate","2016-12-31"));
         when(audit.startInternalBatch(any(),eq(job),eq("MANUAL"),eq("FINANCIAL_METRIC_CALCULATE"))).thenReturn(run);
-        var workflow=new FinancialMetricWorkflowService(null,audit,null,null,new FinancialMetricJdbcRepository(db),actual,runs,json,null);
+        var workflow=new FinancialMetricWorkflowService(null,audit,null,null,metrics,actual,runs,json,null);
         assertThat(tx.execute(s->workflow.executeCalculate(job,"MANUAL")).getStatus()).isEqualTo("SUCCESS");
         assertThat(tx.execute(s->workflow.executeCalculate(job,"MANUAL")).getRunId()).isEqualTo(id);
         assertThat(db.queryForObject("SELECT count(*) FROM financial_metrics WHERE is_canonical "

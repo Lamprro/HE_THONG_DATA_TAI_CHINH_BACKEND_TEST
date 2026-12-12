@@ -2,10 +2,9 @@ package com.hethongdata.taichinh.service.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.hethongdata.taichinh.repository.jdbc.news.NewsLlmQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.news.NewsLlmQueryRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import org.springframework.stereotype.Service;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -24,42 +23,42 @@ public class NewsLlmContext {
         this.hashes=hashes;
     }
     public Context build(UUID id,String task) {
-        var rows=newsRepo.findArticleById(id);
-        if(rows.isEmpty()) throw new IllegalArgumentException("News article not found: "+id);
-        var row=rows.getFirst();
+        var row = newsRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("News article not found: " + id));
         var issues=new java.util.ArrayList<String>();
-        String content=(String)row.get("content_text"), title=(String)row.get("title");
-        String url=(String)row.get("canonical_url"), hash=(String)row.get("content_hash");
-        JsonNode metadata=json.read(row.get("metadata").toString());
+        String content=row.getContentText(), title=row.getTitle();
+        String url=row.getCanonicalUrl(), hash=row.getContentHash();
+        JsonNode metadata=row.getMetadata();
         if(content==null || content.strip().length()<200) issues.add("BODY_MISSING_OR_TOO_SHORT");
         if(content!=null && content.length()>150000) issues.add("BODY_EXCEEDS_CONTEXT_LIMIT");
         if(title==null || title.isBlank()) issues.add("TITLE_MISSING");
-        if(row.get("published_at")==null) issues.add("PUBLISHED_AT_MISSING");
-        if(!"UNIQUE".equals(row.get("dedup_status")) || row.get("duplicate_of_news_article_id")!=null) issues.add("DUPLICATE_OR_UNRESOLVED");
-        if(Boolean.TRUE.equals(row.get("is_deleted_source"))) issues.add("DELETED_SOURCE");
+        if(row.getPublishedAt()==null) issues.add("PUBLISHED_AT_MISSING");
+        if(!"UNIQUE".equals(row.getDedupStatus()) || row.getDuplicateOfNewsArticleId()!=null) issues.add("DUPLICATE_OR_UNRESOLVED");
+        if(Boolean.TRUE.equals(row.getIsDeletedSource())) issues.add("DELETED_SOURCE");
         if(metadata.path("llm_excluded").asBoolean() || metadata.path("is_test").asBoolean()
                 || (url!=null && url.matches("(?i).*(real-db-|localhost|example\\.com|/test/).*"))) issues.add("TEST_OR_EXCLUDED_SOURCE");
         if(content!=null && content.contains("Giá hiện tại Thay đổi Xem hồ sơ doanh nghiệp TIN MỚI")) issues.add("PAGE_CHROME_IN_BODY");
         if(content!=null && !hashes.sha256(content).equals(hash)) issues.add("CONTENT_HASH_MISMATCH");
         ObjectNode article=json.mapper().createObjectNode();
-        article.put("id",id.toString()).put("title",title==null?"":title).put("sapo",(String)row.getOrDefault("sapo",null));
+        article.put("id",id.toString()).put("title",title==null?"":title).put("sapo",row.getSapo());
         if(article.path("sapo").isNull()) article.put("sapo","");
-        String published="";
-        Object date=row.get("published_at");
-        if(date instanceof java.sql.Timestamp t) published=t.toInstant().atOffset(ZoneOffset.ofHours(7)).toString();
-        else if(date instanceof OffsetDateTime t) published=t.withOffsetSameInstant(ZoneOffset.ofHours(7)).toString();
+        String published = row.getPublishedAt() == null ? ""
+                : row.getPublishedAt().atOffset(ZoneOffset.ofHours(7)).toString();
         article.put("published_at",published).put("url",url==null?"":url).put("content_hash",hash==null?"":hash);
         var segments=article.putArray("segments");
         // Preserve exact contiguous text for quote validation; no silent truncation.
         if(content!=null) {int index=1;for(String text:segmentText(content))
             segments.addObject().put("id","p"+index++).put("text",text);}
         var companies=article.putArray("companies");
-        newsRepo.queryContextCompanies(id, rs->{
-            var company=companies.addObject();
-            company.put("company_id",rs.getString(1)).put("security_id",rs.getString(2)).put("name",rs.getString(3))
-                    .put("symbol",rs.getString(4)).put("match_method",rs.getString(5));
-            company.set("match_evidence",rs.getString(6)==null?json.mapper().nullNode():json.read(rs.getString(6)));
-        });
+        for (var match : newsRepo.findContextCompanies(id)) {
+            var company = companies.addObject();
+            company.put("company_id", match.getCompanyId().toString());
+            company.put("security_id", match.getSecurityId() == null ? null : match.getSecurityId().toString());
+            company.put("name", match.getName()).put("symbol", match.getSymbol());
+            company.put("match_method", match.getMatchMethod());
+            company.set("match_evidence", match.getMatchEvidence() == null
+                    ? json.mapper().nullNode() : json.read(match.getMatchEvidence()));
+        }
         ObjectNode input=json.mapper().createObjectNode();
         input.put("schema_version","news.input.v1").put("task_code",task).set("article",article);
         return new Context(input,hashes.sha256(article.toString()),List.copyOf(issues));

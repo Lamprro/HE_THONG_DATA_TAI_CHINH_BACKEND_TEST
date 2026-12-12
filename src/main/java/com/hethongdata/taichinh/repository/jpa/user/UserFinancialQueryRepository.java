@@ -1,4 +1,4 @@
-package com.hethongdata.taichinh.repository.jdbc.user;
+package com.hethongdata.taichinh.repository.jpa.user;
 
 import com.hethongdata.taichinh.service.user.UserReadSupport;
 import java.math.BigDecimal;
@@ -45,9 +45,9 @@ public class UserFinancialQueryRepository {
     case when metric.candidates>1 then 'AMBIGUOUS' when metric.candidates is null then 'MISSING' else 'AVAILABLE' end as "metricState"
     """;
 
-  private final UserReadJdbcRepository read;
+  private final UserReadJpaRepository read;
 
-  public UserFinancialQueryRepository(UserReadJdbcRepository read) {
+  public UserFinancialQueryRepository(UserReadJpaRepository read) {
     this.read = read;
   }
 
@@ -270,7 +270,7 @@ public class UserFinancialQueryRepository {
     params.put("metric", metric);
     params.put("derived", derived);
     params.put("asOf", asOf);
-    String where = UserReadJdbcRepository.SECURITY_JOIN + "left join metric_definitions d on d.code=:metric " + LATEST
+    String where = UserReadJpaRepository.SECURITY_JOIN + "left join metric_definitions d on d.code=:metric " + LATEST
         + "where s.is_active and c.is_active and (s.symbol ilike :search or c.legal_name ilike :search or c.short_name ilike :search)";
     if (exchange != null && !exchange.isBlank()) {
       where += " and s.exchange=:exchange";
@@ -289,7 +289,7 @@ public class UserFinancialQueryRepository {
       params.put("max", max);
     }
     return read.page(
-        "select " + UserReadJdbcRepository.SECURITY_FIELDS + "," + METRIC_FIELDS,
+        "select " + UserReadJpaRepository.SECURITY_FIELDS + "," + METRIC_FIELDS,
         where,
         "order by " + ordering + "s.symbol,s.exchange,s.id",
         params,
@@ -311,7 +311,7 @@ public class UserFinancialQueryRepository {
     params.put("derived", derived);
     params.put("asOf", asOf);
     return read.rows(
-        "select s.id as \"securityId\"," + METRIC_FIELDS + UserReadJdbcRepository.SECURITY_JOIN
+        "select s.id as \"securityId\"," + METRIC_FIELDS + UserReadJpaRepository.SECURITY_JOIN
             + "join metric_definitions d on d.code in (:codes) " + LATEST
             + "where s.id in (:ids) order by s.symbol,s.exchange,d.code",
         params);

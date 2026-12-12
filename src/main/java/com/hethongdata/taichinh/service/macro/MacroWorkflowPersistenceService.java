@@ -2,7 +2,11 @@ package com.hethongdata.taichinh.service.macro;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
-import com.hethongdata.taichinh.repository.jdbc.macro.MacroPersistenceJdbcRepository;
+import com.hethongdata.taichinh.entity.macro.MacroObservationEntity;
+import com.hethongdata.taichinh.entity.macro.MacroSeriesEntity;
+import com.hethongdata.taichinh.repository.jpa.macro.MacroObservationJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.macro.MacroSeriesJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.*;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 
@@ -18,7 +22,10 @@ public class MacroWorkflowPersistenceService {
     private final DataVersionJpaRepository versions;
     private final RawPayloadJpaRepository rawPayloads;
     private final IngestionRunJpaRepository runs;
-    private final MacroPersistenceJdbcRepository repo;
+    private final MacroSeriesJpaRepository macroSeries;
+    private final MacroObservationJpaRepository observations;
+    private final DataSourceJpaRepository sources;
+    private final ValidationResultJpaRepository validations;
     private final MacroPayloadParser parser;
     private final ObjectMapper mapper;
 
@@ -26,13 +33,19 @@ public class MacroWorkflowPersistenceService {
             DataVersionJpaRepository versions,
             RawPayloadJpaRepository rawPayloads,
             IngestionRunJpaRepository runs,
-            MacroPersistenceJdbcRepository repo,
+            MacroSeriesJpaRepository macroSeries,
+            MacroObservationJpaRepository observations,
+            DataSourceJpaRepository sources,
+            ValidationResultJpaRepository validations,
             MacroPayloadParser parser,
             ObjectMapper mapper) {
         this.versions = versions;
         this.rawPayloads = rawPayloads;
         this.runs = runs;
-        this.repo = repo;
+        this.macroSeries = macroSeries;
+        this.observations = observations;
+        this.sources = sources;
+        this.validations = validations;
         this.parser = parser;
         this.mapper = mapper;
     }
@@ -49,54 +62,42 @@ public class MacroWorkflowPersistenceService {
                 || rawPayloads.countByIngestionRunId(version.getIngestionRunId()) != 1)
             throw new IllegalArgumentException("Expected one validated macro batch");
         var raw = payloads.getFirst();
-        int approved = repo.countApprovedValidationResults(raw.getId(), "MACRO_PAYLOAD_VALID");
-        if (approved == 0)
+        if (!validations.existsByRawPayloadIdAndRuleCodeAndStatus(raw.getId(), "MACRO_PAYLOAD_VALID", "PASS"))
             throw new IllegalStateException(
                     "Macro contract validation audit is required before materialization");
         var batch = parser.parse(raw.getPayload(), raw.getDataSource().getProvider());
         Long sourceId = raw.getDataSource().getId();
         // Serializes first inserts and corrections for one source across different raw versions.
-        repo.lockDataSourceForUpdate(sourceId);
+        sources.findByIdForUpdate(sourceId).orElseThrow();
         int inserted = 0, updated = 0, unchanged = 0, stale = 0;
         for (var series : batch.series()) {
-            repo.insertMacroSeriesIfNotExists(
-                    UUID.randomUUID(),
-                    sourceId,
-                    series.code(),
-                    series.name(),
-                    "VNM",
-                    series.frequency(),
-                    series.unit(),
-                    series.description());
-            var definition = repo.lockAndGetMacroSeriesDefinition(sourceId, series.code());
-            if (!"VNM".equals(definition.get("country_code"))
-                    || !series.frequency().equals(definition.get("frequency"))
-                    || !series.unit().equals(definition.get("unit")))
+            var definition = macroSeries.findByDataSourceIdAndCode(sourceId, series.code())
+                    .orElseGet(() -> macroSeries.save(MacroSeriesEntity.create(sourceId, series.code(),
+                            series.name(), "VNM", series.frequency(), series.unit(), series.description())));
+            if (!"VNM".equals(definition.getCountryCode())
+                    || !series.frequency().equals(definition.getFrequency())
+                    || !series.unit().equals(definition.getUnit()))
                 throw new IllegalStateException(
                         "Existing macro definition has incompatible country/frequency/unit");
-            UUID seriesId = (UUID) definition.get("id");
+            UUID seriesId = definition.getId();
             for (var observation : series.observations()) {
-                var existing = repo.findPreviousObservationForUpdate(seriesId, observation.date());
-                if (existing.isEmpty()) {
-                    repo.insertMacroObservation(
-                            seriesId,
-                            observation.date(),
-                            observation.value(),
-                            raw.getId(),
-                            versionId);
+                var current = observations.findByMacroSeriesIdAndObservationDate(seriesId, observation.date())
+                        .orElse(null);
+                if (current == null) {
+                    observations.save(MacroObservationEntity.create(seriesId, observation.date(),
+                            observation.value(), raw.getId(), versionId));
                     inserted++;
-                } else if (existing.getFirst().fetchedAt() != null
-                        && existing.getFirst().fetchedAt().isAfter(raw.getFetchedAt())) stale++;
-                else if (existing.getFirst().value() != null
-                        && existing.getFirst().value().compareTo(observation.value()) == 0)
+                    continue;
+                }
+                var previousRawId = current.getRawPayloadId();
+                Instant previousFetchedAt = previousRawId == null ? null
+                        : rawPayloads.findById(previousRawId).map(payload -> payload.getFetchedAt()).orElse(null);
+                if (previousFetchedAt != null && previousFetchedAt.isAfter(raw.getFetchedAt())) {
+                    stale++;
+                } else if (current.getValue() != null && current.getValue().compareTo(observation.value()) == 0) {
                     unchanged++;
-                else {
-                    repo.updateMacroObservation(
-                            seriesId,
-                            observation.date(),
-                            observation.value(),
-                            raw.getId(),
-                            versionId);
+                } else {
+                    current.replace(observation.value(), raw.getId(), versionId);
                     updated++;
                 }
             }

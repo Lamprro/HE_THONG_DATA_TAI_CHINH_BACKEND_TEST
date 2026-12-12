@@ -1,3 +1,20 @@
+# 12/12/2026 — Hoàn tất thay các đường gọi JDBC trực tiếp trong mã chạy
+
+- Đã chuyển 13 repository còn lại. Các truy vấn theo entity dùng JpaRepository và giữ khóa chính theo schema. Các truy vấn động của API User và thao tác nhiều bảng của lưu lượt LLM, forecast và khôi phục tin dùng EntityManager và SQL native bên trong repository. Đã gỡ khai báo trực tiếp starter JDBC. Driver PostgreSQL và thư viện JDBC bắc cầu của Hibernate vẫn là phụ thuộc runtime.
+- Truy vấn kiểm tra kết nối chạy qua EntityManager. Khóa cùng khóa PostgreSQL của từng job được giữ trên transaction riêng của JPA trong suốt lượt chạy. Kiểm thử hai worker độc lập xác nhận từ chối chạy chồng và nhả khóa sau lỗi.
+- Đã chạy PostgreSQL cô lập với 13 ca đọc User, 6 ca chỉ số tài chính, 18 ca Admin, 4 ca ghi attempts đồng thời, 5 ca vĩ mô, 1 ca ghi giá lớn, 21 ca phân tích tin và 5 ca khôi phục tin. Hai bộ tin dùng Gemini giả lập và mẫu bài có nội dung hợp lệ. Bộ dự báo đạt 53 ca, bỏ qua một ca gọi Python thật theo điều kiện. Maven verify theo cấu hình CI đạt 273 bài, bỏ qua 126 theo điều kiện. Kiểm thử API user giữ số thập phân chính xác, lọc, phân trang và không lộ thông tin nguồn.
+- Các bài kiểm thử và script DB độc lập có thể dùng JDBC để thiết lập schema, kiểm tra dữ liệu thực và chạy migration. Những mã này không thuộc lớp truy cập dữ liệu của ứng dụng Spring Boot.
+- Chưa triển khai. Chưa đo lại thời gian ghi các lô lớn sau khi đổi cách ghi.
+
+# 12/12/2026 — Chuyển repository nghiệp vụ sang JPA (đang thực hiện)
+
+- Đã chuyển ghi giá theo lô sang MarketPriceJpaRepository và entity hiện có. Khóa theo mã, thứ tự chọn nguồn canonical và ba lý do bỏ qua được giữ trong luồng hiện tại. Khóa chính giá hiện là BIGSERIAL/IDENTITY. Hibernate có thể phát từng INSERT khi cần lấy ID, nên hiệu năng của JDBC batch cũ chưa được nghiệm thu lại.
+- Đã chuyển danh mục luật và audit LLM sang hai JpaRepository validation. Entity tự phát UUID cho audit. Truy vấn danh mục giữ JSONB do PostgreSQL xuất để giữ dấu vân tay chính sách. Audit theo lượt chạy và vòng kiểm tra được xác nhận trên schema PostgreSQL cô lập.
+- Đã chuyển bảng chuỗi chỉ số và bảng quan sát vĩ mô sang entity dùng khóa UUID và BIGSERIAL tương ứng. Giữ khóa nguồn và khóa bản ghi trước khi ghi, hiệu đính hoặc bỏ qua dữ liệu cũ.
+- Đã chuyển quản lý phiên bản prompt sang entity UUID và PromptTemplateJpaRepository. Các lệnh native giữ thao tác khóa theo mã tác vụ, chặn phiên bản trùng và đổi prompt đang bật. Chuẩn bị ngữ cảnh tin LLM đọc NewsArticleEntity theo UUID, kết quả liên kết công ty dùng projection. Hai ca PostgreSQL cô lập đạt, gồm giữ schema khi tạo và bật phiên bản prompt, cùng đọc ngữ cảnh tin rồi ghi/truy lại audit JPA theo vòng và lượt.
+- Maven verify theo cấu hình CI sau chuyển prompt và đọc tin đạt 273 bài, bỏ qua 126. Trên schema PostgreSQL cô lập, năm ca vĩ mô, một ca giá lớn và bốn ca lưu attempts LLM đạt. Bộ NEWS LLM đầy đủ còn lỗi fixture/luồng đầu-cuối sau khi seed prompt thử. Chỉ xác nhận riêng ca ghi và truy lại audit JPA có UUID và snapshot JSON. Chưa xác nhận các chức năng LLM đầu-cuối.
+- Còn 13 lớp thuộc repository JDBC, gồm API đọc user, khôi phục tin, forecast, lưu lượt LLM, tài chính, dữ liệu bổ trợ và chất lượng huấn luyện. Còn thao tác JDBC trực tiếp ở health probe và khóa cấp phiên. Cần đối chiếu kết quả từng bộ lọc, quyền, khoá và vòng đời phiên bản trước khi xoá các repository đó. Thay đổi mới ở local.
+
 # 09/12/2026 — Phân trang công khai và nhập danh sách theo dõi
 
 API phân trang trả HTTP 400 với mã `VALIDATION` khi số trang, kích thước hoặc offset vượt giới hạn. Các thao tác ghi danh sách theo dõi được tuần tự hóa theo tài khoản. Khi nhập lại danh sách, PostgreSQL xóa các dòng cũ trước khi ghi các dòng mới trong cùng giao dịch. API từ chối payload thiếu `items`, giá trị null và phần tử null. Danh sách rỗng vẫn là yêu cầu xóa hết.

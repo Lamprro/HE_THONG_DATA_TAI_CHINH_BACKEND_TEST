@@ -1,6 +1,7 @@
-package com.hethongdata.taichinh.repository.jdbc.user;
+package com.hethongdata.taichinh.repository.jpa.user;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
 import com.hethongdata.taichinh.service.user.UserReadSupport;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -8,13 +9,11 @@ import java.sql.Timestamp;
 import java.time.OffsetDateTime;
 import java.util.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
 
 @Repository
-public class UserReadJdbcRepository {
+public class UserReadJpaRepository {
   public static final String SECURITY_FIELDS = """
     s.id as "id",s.symbol,s.exchange,s.security_type as "securityType",s.currency,
     s.is_active as "active",s.is_primary as "primary",s.listed_date as "listedDate",s.delisted_date as "delistedDate",
@@ -23,20 +22,10 @@ public class UserReadJdbcRepository {
     """;
   public static final String SECURITY_JOIN = " from securities s join companies c on c.id=s.company_id ";
 
-  private final NamedParameterJdbcTemplate db;
-  private final ObjectMapper json;
+  private final EntityManager entities;
 
-  @org.springframework.beans.factory.annotation.Autowired
-  public UserReadJdbcRepository(JdbcTemplate source, ObjectMapper json) {
-    var bounded = new JdbcTemplate(Objects.requireNonNull(source.getDataSource()));
-    bounded.setQueryTimeout(10);
-    this.db = new NamedParameterJdbcTemplate(bounded);
-    this.json = json;
-  }
-
-  public UserReadJdbcRepository(NamedParameterJdbcTemplate db, ObjectMapper json) {
-    this.db = db;
-    this.json = json;
+  public UserReadJpaRepository(EntityManager entities) {
+    this.entities = entities;
   }
 
   public Map<String, Object> resolve(String symbol, String exchange) {
@@ -61,14 +50,21 @@ public class UserReadJdbcRepository {
   }
 
   public List<Map<String, Object>> rows(String sql, Map<String, ?> params) {
-    return db.query(sql, parameters(params), (rs, n) -> {
+    var query = entities.createNativeQuery(sql, Tuple.class);
+    query.setHint("jakarta.persistence.query.timeout", 10_000);
+    for (var parameter : query.getParameters()) {
+      query.setParameter(parameter.getName(), parameters(params).get(parameter.getName()));
+    }
+    List<Map<String, Object>> rows = new ArrayList<>();
+    for (Object record : query.getResultList()) {
+      Tuple tuple = (Tuple) record;
       var row = new LinkedHashMap<String, Object>();
-      var columns = rs.getMetaData();
-      for (int i = 1; i <= columns.getColumnCount(); i++) {
-        row.put(columns.getColumnLabel(i), formatValue(rs.getObject(i)));
+      for (int i = 0; i < tuple.getElements().size(); i++) {
+        row.put(tuple.getElements().get(i).getAlias(), formatValue(tuple.get(i)));
       }
-      return row;
-    });
+      rows.add(row);
+    }
+    return rows;
   }
 
   public Map<String, Object> one(String sql, Map<String, ?> params, String label) {
@@ -85,8 +81,12 @@ public class UserReadJdbcRepository {
     var args = new HashMap<String, Object>(params);
     args.put("limit", size);
     args.put("offset", (long) page * size);
-    long total = Objects.requireNonNull(
-        db.queryForObject("select count(*) " + fromWhere, parameters(params), Long.class));
+    var count = entities.createNativeQuery("select count(*) " + fromWhere);
+    count.setHint("jakarta.persistence.query.timeout", 10_000);
+    for (var parameter : count.getParameters()) {
+      count.setParameter(parameter.getName(), parameters(params).get(parameter.getName()));
+    }
+    long total = ((Number) count.getSingleResult()).longValue();
     return new UserReadSupport.Page<>(
         rows(selectCols + " " + fromWhere + " " + order + " limit :limit offset :offset", args),
         total, page, size, ((long) page + 1) * size < total, UserReadSupport.meta(notes));
@@ -102,6 +102,7 @@ public class UserReadJdbcRepository {
   private Object formatValue(Object value) {
     if (value instanceof BigDecimal n) return n.toPlainString();
     if (value instanceof BigInteger || value instanceof Long || value instanceof UUID) return value.toString();
+    if (value instanceof java.time.Instant t) return t.toString();
     if (value instanceof Timestamp t) return t.toInstant().toString();
     if (value instanceof java.sql.Date d) return d.toLocalDate().toString();
     if (value instanceof OffsetDateTime t) return t.toInstant().toString();

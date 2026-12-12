@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service.user;
 
-import com.hethongdata.taichinh.repository.jdbc.user.UserSecurityQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.user.UserSecurityQueryRepository;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;

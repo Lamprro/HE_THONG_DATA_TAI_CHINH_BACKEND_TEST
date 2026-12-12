@@ -1,6 +1,9 @@
 package com.hethongdata.taichinh.service.llm;
 
 import com.hethongdata.taichinh.support.TestJwt;
+import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationRuleJpaRepository;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -56,7 +59,17 @@ class NewsLlmIsolatedIntegrationTests {
             }
             s.execute("INSERT INTO companies SELECT * FROM public.companies");
             s.execute("INSERT INTO securities SELECT * FROM public.securities");
-            s.execute("INSERT INTO news_articles SELECT * FROM public.news_articles WHERE dedup_status='UNIQUE' AND length(content_text)>1000 AND canonical_url !~* '(real-db-|test)' ORDER BY published_at DESC LIMIT 1");
+            s.execute("""
+                INSERT INTO news_articles SELECT a.* FROM public.news_articles a
+                WHERE dedup_status='UNIQUE' AND duplicate_of_news_article_id IS NULL AND NOT is_deleted_source
+                  AND published_at IS NOT NULL AND length(content_text) BETWEEN 1001 AND 150000
+                  AND content_hash=encode(sha256(convert_to(content_text,'UTF8')),'hex')
+                  AND position('Giá hiện tại Thay đổi Xem hồ sơ doanh nghiệp TIN MỚI' in content_text)=0
+                  AND NOT coalesce((metadata->>'llm_excluded')::boolean,false)
+                  AND NOT coalesce((metadata->>'is_test')::boolean,false)
+                  AND canonical_url !~* '(real-db-|localhost|example.com|/test/)'
+                ORDER BY published_at DESC, id LIMIT 1
+                """);
             s.execute("INSERT INTO news_article_companies SELECT * FROM public.news_article_companies WHERE news_article_id IN (SELECT id FROM news_articles)");
         }
         registry.add("spring.datasource.url",()->jdbcUrl+(jdbcUrl.contains("?")?"&":"?")+"currentSchema="+SCHEMA);
@@ -72,18 +85,25 @@ class NewsLlmIsolatedIntegrationTests {
     @Autowired LlmJson json;
     @Autowired NewsLlmService service;
     @Autowired LlmRunStore store;
+    @Autowired ValidationRuleJpaRepository rules;
+    @Autowired ValidationResultJpaRepository audits;
     @Autowired LlmPromptCatalog catalog;
     @Autowired NewsLlmContext contexts;
     @Autowired TestRestTemplate http;
     @MockitoBean LlmGateway gateway;
+    @MockitoBean org.springframework.data.redis.core.StringRedisTemplate redis;
+    @MockitoBean org.springframework.data.redis.core.HashOperations<String, String, String> schedulerSettings;
     UUID article;
     @BeforeEach void setup() throws Exception {
+        doReturn(false).when(redis).hasKey(org.mockito.ArgumentMatchers.anyString());
+        doReturn(schedulerSettings).when(redis).opsForHash();
         http.getRestTemplate().setInterceptors(java.util.List.of((request,body,execution)->{
             request.getHeaders().setBearerAuth(TestJwt.admin());
             return execution.execute(request,body);
         }));
         db.update("DELETE FROM validation_results");db.update("DELETE FROM llm_results"); db.update("DELETE FROM llm_runs");
         db.update("UPDATE validation_rules SET is_active=true,severity='ERROR',executor_key=code,rule_config=jsonb_set(rule_config,'{version}','\"1\"')");
+        catalog.seed();
         db.update("UPDATE llm_prompt_templates SET enabled=true");
         article=db.queryForObject("SELECT id FROM news_articles LIMIT 1",UUID.class);
         db.update("""
@@ -159,6 +179,25 @@ class NewsLlmIsolatedIntegrationTests {
         assertThat(service.execute(article,"NEWS_SUMMARY").status()).isEqualTo("VALIDATION_CONFIGURATION_ERROR");
         assertThat(db.queryForObject("SELECT count(*) FROM llm_runs",Integer.class)).isZero();verify(gateway,never()).call(any());
     }
+    @Test void jpaStoresAndReadsAuditByRunAndRound() {
+        var template = catalog.active("NEWS_SUMMARY");
+        var context = contexts.build(article, template.task());
+        var run = store.claim(article, template, context, "8".repeat(64), gateway.model(),
+                gateway.request(template, context.input())).runId();
+        var rule = json.read(rules.findLlmOutputRulesJson().getFirst());
+        var round = UUID.randomUUID();
+        var entry = audits.saveAndFlush(ValidationResultEntity.forLlmOutput(
+                rule.path("id").asLong(), rule.path("code").asText(), rule.path("severity").asText(),
+                run, round, "PASS", rule, "[]", "Rule passed"));
+
+        assertThat(entry.getId()).isNotNull();
+        assertThat(audits.findByLlmRunIdAndValidationRoundIdAndValidationTarget(run, round, "LLM_OUTPUT"))
+                .singleElement().satisfies(result -> {
+                    assertThat(result.getRuleSnapshot()).isEqualTo(rule);
+                    assertThat(result.getHandlingStatus()).isEqualTo("NOT_REQUIRED");
+                });
+    }
+
     @Test void durableResponseCanBeValidatedAfterRestartWithoutProviderCall() throws Exception {
         var template=catalog.active("NEWS_SUMMARY");var context=contexts.build(article,"NEWS_SUMMARY");
         var request=gateway.request(template,context.input());

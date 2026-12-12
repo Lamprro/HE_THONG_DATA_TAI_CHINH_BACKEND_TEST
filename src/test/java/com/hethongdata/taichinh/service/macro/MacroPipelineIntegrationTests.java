@@ -251,11 +251,13 @@ class MacroPipelineIntegrationTests {
 
     @Test
     void concurrentRunsInsertOnlyOneObservation() throws Exception {
+        List<String> statuses;
         try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> jobs.runNow(jobId));
-            var second = pool.submit(() -> jobs.runNow(jobId));
-            assertThat(List.of(first.get().getStatus(), second.get().getStatus()))
-                    .containsExactlyInAnyOrder("SUCCESS", "NO_CHANGE");
+            var first = pool.submit(this::runSameMacroJob);
+            var second = pool.submit(this::runSameMacroJob);
+            statuses = List.of(first.get(), second.get());
+            assertThat(statuses).contains("SUCCESS")
+                    .anyMatch(status -> "NO_CHANGE".equals(status) || "LOCKED".equals(status));
         }
         assertThat(count("macro_observations")).isEqualTo(1);
         assertThat(
@@ -267,7 +269,19 @@ class MacroPipelineIntegrationTests {
                         db.queryForObject(
                                 "SELECT count(*) FROM data_versions WHERE status='REJECTED'",
                                 Integer.class))
-                .isEqualTo(1);
+                .isEqualTo(statuses.contains("LOCKED") ? 0 : 1);
+    }
+
+    private String runSameMacroJob() {
+        try {
+            return jobs.runNow(jobId).getStatus();
+        } catch (org.springframework.web.server.ResponseStatusException conflict) {
+            if (conflict.getStatusCode().value() == 409
+                    && "This native job is already running on another worker".equals(conflict.getReason())) {
+                return "LOCKED";
+            }
+            throw conflict;
+        }
     }
 
     @Test

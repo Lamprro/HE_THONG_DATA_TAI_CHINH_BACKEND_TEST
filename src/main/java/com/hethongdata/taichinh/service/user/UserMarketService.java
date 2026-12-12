@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service.user;
 
-import com.hethongdata.taichinh.repository.jdbc.user.UserMarketQueryRepository;
+import com.hethongdata.taichinh.repository.jpa.user.UserMarketQueryRepository;
 import java.time.*;
 import java.util.*;
 import org.springframework.stereotype.Service;

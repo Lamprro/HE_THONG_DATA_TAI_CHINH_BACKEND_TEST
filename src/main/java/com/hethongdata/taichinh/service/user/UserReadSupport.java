@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.user;
 
 import com.fasterxml.jackson.databind.*;
-import com.hethongdata.taichinh.repository.jdbc.user.UserReadJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.user.UserReadJpaRepository;
 import java.time.*;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -31,10 +31,10 @@ public class UserReadSupport {
   private static final Pattern ID_FIELD =
       Pattern.compile("(?:^|_)(?:id|ids|uuid|uuids)$", Pattern.CASE_INSENSITIVE);
 
-  private final UserReadJdbcRepository repo;
+  private final UserReadJpaRepository repo;
   private final ObjectMapper json;
 
-  public UserReadSupport(UserReadJdbcRepository repo, ObjectMapper json) {
+  public UserReadSupport(UserReadJpaRepository repo, ObjectMapper json) {
     this.repo = repo;
     this.json = json;
   }

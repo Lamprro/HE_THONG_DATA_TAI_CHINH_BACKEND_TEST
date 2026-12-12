@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.financial;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
-import com.hethongdata.taichinh.repository.jdbc.financial.FinancialMetricJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.financial.FinancialMetricJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
@@ -18,14 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 /** Atomic materialization of validated RATIO batches, with source selection and replay audit. */
 @Service
 public class FinancialMetricBuildPersistenceService {
-    private final FinancialMetricJdbcRepository metricRepo;
+    private final FinancialMetricJpaRepository metricRepo;
     private final DataVersionJpaRepository versions;
     private final RawPayloadJpaRepository raws;
     private final IngestionRunJpaRepository runs;
     private final ObjectMapper mapper;
     private final ChecksumService hashes;
 
-    public FinancialMetricBuildPersistenceService(FinancialMetricJdbcRepository metricRepo, DataVersionJpaRepository versions,
+    public FinancialMetricBuildPersistenceService(FinancialMetricJpaRepository metricRepo, DataVersionJpaRepository versions,
             RawPayloadJpaRepository raws, IngestionRunJpaRepository runs, ObjectMapper mapper, ChecksumService hashes) {
         this.metricRepo = metricRepo; this.versions = versions; this.raws = raws;
         this.runs = runs; this.mapper = mapper; this.hashes = hashes;

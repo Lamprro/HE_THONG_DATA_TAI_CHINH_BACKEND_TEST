@@ -18,7 +18,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import java.math.BigDecimal;
 import com.hethongdata.taichinh.repository.jpa.market.MarketPriceJpaRepository;
-import com.hethongdata.taichinh.repository.jdbc.market.MarketPriceBatchInsertJdbcRepository;
 import com.hethongdata.taichinh.service.validation.DataVersionLifecycleService;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -105,7 +104,7 @@ class MarketPriceWorkflowPersistenceTests {
     void comparesTwoSourcesWithoutWritingDuplicateOrConflictingDailyPrices(int close, boolean conflict) throws Exception {
         var prices = mock(MarketPriceJpaRepository.class);
         var writes = new MarketPriceWorkflowPersistenceService(versions, raws, runs, sources, securities,
-                prices, new MarketPricePayloadParser(), json, mock(MarketPriceBatchInsertJdbcRepository.class));
+                prices, new MarketPricePayloadParser(), json);
         var incoming = DataSourceEntity.create("VN", "VNDirect", "API", null, "vndirect", false, "UNKNOWN");
         var preferred = DataSourceEntity.create("CF", "CafeF", "API", null, "cafef", true, "UNKNOWN");
         ReflectionTestUtils.setField(incoming, "id", 2L);

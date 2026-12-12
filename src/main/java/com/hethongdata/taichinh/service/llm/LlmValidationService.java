@@ -1,7 +1,9 @@
 package com.hethongdata.taichinh.service.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.hethongdata.taichinh.repository.jdbc.validation.ValidationRuleJdbcRepository;
+import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationRuleJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import org.springframework.stereotype.Service;
 import java.util.*;
@@ -13,11 +15,12 @@ public class LlmValidationService {
     private static final Set<String> COMMON=Set.of("LLM_RESPONSE_READY","LLM_RESPONSE_SCHEMA","LLM_SOURCE_ID",
             "LLM_EVIDENCE_QUOTES","LLM_COMPANY_REFERENCES","LLM_ANALYSIS_COMPLETENESS",
             "LLM_COMPANY_IMPACT_UNIQUE","LLM_SOURCE_SNAPSHOT","LLM_PROMPT_SNAPSHOT");
-    private final ValidationRuleJdbcRepository repository;
+    private final ValidationRuleJpaRepository repository;
+    private final ValidationResultJpaRepository results;
     private final LlmJson json;
     private final ChecksumService hashes;
-    public LlmValidationService(ValidationRuleJdbcRepository repository,LlmJson json,ChecksumService hashes) {
-        this.repository=repository;this.json=json;this.hashes=hashes;
+    public LlmValidationService(ValidationRuleJpaRepository repository, ValidationResultJpaRepository results,LlmJson json,ChecksumService hashes) {
+        this.repository=repository;this.results=results;this.json=json;this.hashes=hashes;
     }
     private List<JsonNode> rules(String task) {
         return repository.findLlmOutputRulesJson().stream().map(json::read).filter(r->{
@@ -79,9 +82,9 @@ public class LlmValidationService {
                 state="FAIL";message=String.join("; ",issues);
                 if("WARNING".equals(rule.path("severity").asText())) warnings=true;else errors.addAll(issues);
             }
-            repository.insertValidationResult(UUID.randomUUID(),rule.path("id").asLong(),rule.path("code").asText(),rule.path("severity").asText(),
-                    state,"FAIL".equals(state)?"OPEN":"NOT_REQUIRED",run,round,rule.toString(),
-                    json.mapper().valueToTree(issues).toString(),"PASS",message);
+            results.save(ValidationResultEntity.forLlmOutput(rule.path("id").asLong(),rule.path("code").asText(),rule.path("severity").asText(),
+                    run, round, state, rule,
+                    json.mapper().valueToTree(issues).toString(),message));
         }
         return new Evaluation(round,List.copyOf(new LinkedHashSet<>(errors)),technical,warnings);
     }

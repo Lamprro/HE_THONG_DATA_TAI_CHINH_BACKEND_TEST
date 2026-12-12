@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service.news.recovery;
 
-import com.hethongdata.taichinh.repository.jdbc.llm.PromptTemplateJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.llm.PromptTemplateJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import com.hethongdata.taichinh.service.llm.*;
 import java.util.*;
@@ -11,11 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NewsRecoveryCatalog {
   public static final String TASK = "NEWS_CONTENT_RECOVERY";
-  private final PromptTemplateJdbcRepository repository;
+  private final PromptTemplateJpaRepository repository;
   private final LlmJson json;
   private final ChecksumService hashes;
 
-  public NewsRecoveryCatalog(PromptTemplateJdbcRepository repository, LlmJson json, ChecksumService hashes) {
+  public NewsRecoveryCatalog(PromptTemplateJpaRepository repository, LlmJson json, ChecksumService hashes) {
     this.repository = repository;
     this.json = json;
     this.hashes = hashes;
@@ -48,15 +48,15 @@ public class NewsRecoveryCatalog {
   }
 
   public LlmPromptCatalog.Template active() {
-    var record = repository.findActiveByTask(TASK)
+    var record = repository.findByEnabledTrueAndTaskCode(TASK)
         .orElseThrow(() -> new IllegalStateException("RECOVERY_PROMPT_NOT_SEEDED"));
     return new LlmPromptCatalog.Template(
-        record.id(),
+        record.getId(),
         TASK,
-        record.version(),
-        record.systemPrompt(),
-        json.read(record.requestSchema()),
-        json.read(record.responseSchema()),
-        record.checksum());
+        record.getVersion(),
+        record.getSystemPrompt(),
+        record.getRequestSchema(),
+        record.getResponseSchema(),
+        record.getChecksum());
   }
 }

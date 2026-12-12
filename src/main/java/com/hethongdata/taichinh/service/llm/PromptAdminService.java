@@ -4,7 +4,7 @@ import static com.hethongdata.taichinh.security.SecurityConfiguration.currentAct
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.hethongdata.taichinh.repository.jdbc.llm.PromptTemplateJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.llm.PromptTemplateJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -15,11 +15,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PromptAdminService {
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(PromptAdminService.class);
-  private final PromptTemplateJdbcRepository repository;
+  private final PromptTemplateJpaRepository repository;
   private final ObjectMapper json;
   private final ChecksumService hashes;
 
-  public PromptAdminService(PromptTemplateJdbcRepository repository,
+  public PromptAdminService(PromptTemplateJpaRepository repository,
       ObjectMapper json,
       ChecksumService hashes) {
     this.repository = repository;

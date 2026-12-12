@@ -1,4 +1,4 @@
-package com.hethongdata.taichinh.repository.jdbc.user;
+package com.hethongdata.taichinh.repository.jpa.user;
 
 import com.hethongdata.taichinh.service.user.UserReadSupport;
 import java.time.LocalDate;
@@ -20,9 +20,9 @@ public class UserNewsQueryRepository {
     (n.content_text is not null and length(trim(n.content_text))>0) as "hasContent"
     """;
 
-  private final UserReadJdbcRepository read;
+  private final UserReadJpaRepository read;
 
-  public UserNewsQueryRepository(UserReadJdbcRepository read) {
+  public UserNewsQueryRepository(UserReadJpaRepository read) {
     this.read = read;
   }
 

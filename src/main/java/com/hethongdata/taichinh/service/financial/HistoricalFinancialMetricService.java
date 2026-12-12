@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.financial;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos.DerivedMetric;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos.SourcePoint;
-import com.hethongdata.taichinh.repository.jdbc.financial.FinancialMetricJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.financial.FinancialMetricJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -21,12 +21,12 @@ public class HistoricalFinancialMetricService {
     private record Actual(UUID statement,UUID company,UUID security,UUID period,Long source,
             UUID raw,UUID version,String type,String scope,SourcePoint point) {}
 
-    private final FinancialMetricJdbcRepository metricRepo;
+    private final FinancialMetricJpaRepository metricRepo;
     private final FinancialRatioCalculator balance;
     private final ObjectMapper mapper;
     private final ChecksumService hashes;
 
-    public HistoricalFinancialMetricService(FinancialMetricJdbcRepository metricRepo,FinancialRatioCalculator balance,
+    public HistoricalFinancialMetricService(FinancialMetricJpaRepository metricRepo,FinancialRatioCalculator balance,
             ObjectMapper mapper,ChecksumService hashes) {
         this.metricRepo=metricRepo;this.balance=balance;this.mapper=mapper;this.hashes=hashes;
     }

@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
-import com.hethongdata.taichinh.repository.jdbc.financial.FinancialMetricJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.financial.FinancialMetricJpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,13 +31,13 @@ public class FinancialMetricWorkflowService {
     private final IngestionRunRepository runs;
     private final FinancialMetricBuildPersistenceService writes;
     private final DataVersionLifecycleService lifecycle;
-    private final FinancialMetricJdbcRepository metricRepo;
+    private final FinancialMetricJpaRepository metricRepo;
     private final HistoricalFinancialMetricService actualRatios;
     private final IngestionRunJpaRepository persistence;
     private final ObjectMapper mapper;
     private final MetricDefinitionJpaRepository definitions;
     public FinancialMetricWorkflowService(DataVersionJpaRepository versions, IngestionRunRepository runs,
-            FinancialMetricBuildPersistenceService writes, DataVersionLifecycleService lifecycle, FinancialMetricJdbcRepository metricRepo,
+            FinancialMetricBuildPersistenceService writes, DataVersionLifecycleService lifecycle, FinancialMetricJpaRepository metricRepo,
             HistoricalFinancialMetricService actualRatios, IngestionRunJpaRepository persistence, ObjectMapper mapper,
             MetricDefinitionJpaRepository definitions) {
         this.versions=versions;this.runs=runs;this.writes=writes;this.lifecycle=lifecycle;

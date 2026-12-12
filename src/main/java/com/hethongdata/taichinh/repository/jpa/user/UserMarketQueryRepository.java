@@ -1,4 +1,4 @@
-package com.hethongdata.taichinh.repository.jdbc.user;
+package com.hethongdata.taichinh.repository.jpa.user;
 
 import com.hethongdata.taichinh.service.user.UserReadSupport;
 import java.time.Instant;
@@ -17,9 +17,9 @@ public class UserMarketQueryRepository {
 
   public static final String PRICES = " from market_prices p join securities security on security.id=p.security_id join data_sources d on d.id=p.data_source_id join data_versions v on v.id=p.data_version_id and v.status='ACTIVATED' ";
 
-  private final UserReadJdbcRepository read;
+  private final UserReadJpaRepository read;
 
-  public UserMarketQueryRepository(UserReadJdbcRepository read) {
+  public UserMarketQueryRepository(UserReadJpaRepository read) {
     this.read = read;
   }
 
@@ -94,14 +94,14 @@ public class UserMarketQueryRepository {
 
   public List<Map<String, Object>> findFilterExchanges() {
     return read.rows(
-        "select s.exchange,count(*) as count " + UserReadJdbcRepository.SECURITY_JOIN
+        "select s.exchange,count(*) as count " + UserReadJpaRepository.SECURITY_JOIN
             + " where s.is_active and c.is_active group by s.exchange order by s.exchange",
         Map.of());
   }
 
   public List<Map<String, Object>> findFilterIndustries() {
     return read.rows(
-        "select c.industry_name as name,count(distinct c.id) as count " + UserReadJdbcRepository.SECURITY_JOIN
+        "select c.industry_name as name,count(distinct c.id) as count " + UserReadJpaRepository.SECURITY_JOIN
             + " where s.is_active and c.is_active and c.industry_name is not null group by c.industry_name order by c.industry_name",
         Map.of());
   }

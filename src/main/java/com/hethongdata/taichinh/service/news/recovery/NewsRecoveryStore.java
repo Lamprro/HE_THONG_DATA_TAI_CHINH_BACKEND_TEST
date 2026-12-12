@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.news.recovery;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hethongdata.taichinh.dto.news.NewsRecoveryDtos.*;
-import com.hethongdata.taichinh.repository.jdbc.news.NewsRecoveryJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.news.NewsRecoveryJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.news.NewsArticleCompanyJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import com.hethongdata.taichinh.service.llm.*;
@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** Short commit points only; provider calls/downloads never hold a database transaction. */
 @Service
 public class NewsRecoveryStore {
-  private final NewsRecoveryJdbcRepository repo;
+  private final NewsRecoveryJpaRepository repo;
   private final LlmJson json;
   private final ChecksumService hashes;
   private final NewsRecoveryCatalog catalog;
@@ -26,7 +26,7 @@ public class NewsRecoveryStore {
   private final NewsArticleCompanyJpaRepository links;
 
   public NewsRecoveryStore(
-      NewsRecoveryJdbcRepository repo,
+      NewsRecoveryJpaRepository repo,
       LlmJson json,
       ChecksumService hashes,
       NewsRecoveryCatalog catalog,
@@ -125,6 +125,7 @@ public class NewsRecoveryStore {
         .toList();
   }
 
+  @Transactional
   public void checkpoint(UUID run, JsonNode request, JsonNode metadata) {
     if (!repo.checkpoint(run, request.toString(), metadata.toString()))
       throw new IllegalStateException("RECOVERY_LEASE_LOST");
@@ -179,6 +180,7 @@ public class NewsRecoveryStore {
             .equals(run.requestMetadata().path("validation_policy").asText());
   }
 
+  @Transactional
   public Outcome fail(UUID runId, UUID article, String reason) {
     repo.failRun(runId, reason);
     repo.updateTotals(runId);

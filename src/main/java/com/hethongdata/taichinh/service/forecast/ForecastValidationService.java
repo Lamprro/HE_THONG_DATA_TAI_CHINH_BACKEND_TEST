@@ -2,7 +2,9 @@ package com.hethongdata.taichinh.service.forecast;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos.SourcePoint;
-import com.hethongdata.taichinh.repository.jdbc.validation.ValidationRuleJdbcRepository;
+import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationRuleJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import com.hethongdata.taichinh.service.llm.*;
 import java.math.*;
@@ -27,12 +29,14 @@ public class ForecastValidationService {
           "FORECAST_COVERAGE",
           "FORECAST_SNAPSHOT",
           "FORECAST_PROMPT");
-  private final ValidationRuleJdbcRepository repository;
+  private final ValidationRuleJpaRepository repository;
+  private final ValidationResultJpaRepository results;
   private final LlmJson json;
   private final ChecksumService hashes;
 
-  public ForecastValidationService(ValidationRuleJdbcRepository repository, LlmJson json, ChecksumService hashes) {
+  public ForecastValidationService(ValidationRuleJpaRepository repository, ValidationResultJpaRepository results, LlmJson json, ChecksumService hashes) {
     this.repository = repository;
+    this.results = results;
     this.json = json;
     this.hashes = hashes;
   }
@@ -77,12 +81,12 @@ public class ForecastValidationService {
   public boolean publicationRoundValid(UUID run, UUID round) {
     var configured = new HashMap<String, JsonNode>();
     for (var rule : rules()) configured.put(rule.path("code").asText(), rule);
-    var audits = repository.findAuditsByRound(run, round);
+    var audits = results.findByLlmRunIdAndValidationRoundIdAndValidationTarget(run, round, "LLM_OUTPUT");
     if (audits.size()!=configured.size()) return false;
     for (var audit : audits) {
-      var rule = configured.remove(audit.get("rule_code").toString());
-      if (rule==null || !rule.equals(json.read(audit.get("snapshot").toString()))) return false;
-      String state=audit.get("result_status").toString();
+      var rule = configured.remove(audit.getRuleCode());
+      if (rule==null || !rule.equals(audit.getRuleSnapshot())) return false;
+      String state=audit.getStatus();
       if (!"PASS".equals(state) && !("FAIL".equals(state) && "WARNING".equals(rule.path("severity").asText())))
         return false;
     }
@@ -235,21 +239,18 @@ public class ForecastValidationService {
         if ("WARNING".equals(rule.path("severity").asText())) warnings = true;
         else errors.addAll(issues);
       }
-      repository.insertValidationResult(
-          UUID.randomUUID(),
+      results.save(ValidationResultEntity.forLlmOutput(
           rule.path("id").asLong(),
           code,
           rule.path("severity").asText(),
-          state,
-          issues.isEmpty() ? "NOT_REQUIRED" : "OPEN",
           run,
           round,
-          rule.toString(),
+          state,
+          rule,
           json.mapper().valueToTree(issues).toString(),
-          "PASS",
           skip
               ? "Prerequisite schema/response failed"
-              : issues.isEmpty() ? "Rule passed" : String.join("; ", issues));
+              : issues.isEmpty() ? "Rule passed" : String.join("; ", issues)));
     }
     return new Evaluation(round, errors.stream().distinct().toList(), false, warnings);
   }

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.common.AppParams;
 import com.hethongdata.taichinh.entity.validation.ValidationRuleEntity;
 import com.hethongdata.taichinh.repository.ingestion.*;
-import com.hethongdata.taichinh.repository.jdbc.macro.MacroPersistenceJdbcRepository;
+import com.hethongdata.taichinh.repository.jpa.macro.MacroSeriesJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationRuleJpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,14 +18,14 @@ public class MacroJobCatalogService {
     private final DataSourceRepository sources;
     private final IngestionJobRepository jobs;
     private final ValidationRuleJpaRepository rules;
-    private final MacroPersistenceJdbcRepository repo;
+    private final MacroSeriesJpaRepository repo;
     private final ObjectMapper mapper;
 
     public MacroJobCatalogService(
             DataSourceRepository sources,
             IngestionJobRepository jobs,
             ValidationRuleJpaRepository rules,
-            MacroPersistenceJdbcRepository repo,
+            MacroSeriesJpaRepository repo,
             ObjectMapper mapper) {
         this.sources = sources;
         this.jobs = jobs;

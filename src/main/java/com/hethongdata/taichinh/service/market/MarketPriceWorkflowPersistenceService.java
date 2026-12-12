@@ -7,7 +7,6 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.master.SecurityEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.jdbc.market.MarketPriceBatchInsertJdbcRepository;
 import com.hethongdata.taichinh.repository.jpa.market.MarketPriceJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.DataSourceJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
@@ -43,13 +42,12 @@ public class MarketPriceWorkflowPersistenceService {
     private final MarketPriceJpaRepository prices;
     private final MarketPricePayloadParser parser;
     private final ObjectMapper mapper;
-    private final MarketPriceBatchInsertJdbcRepository batchRepo;
 
     public MarketPriceWorkflowPersistenceService(
             DataVersionJpaRepository versions, RawPayloadJpaRepository rawPayloads,
             IngestionRunJpaRepository runs, DataSourceJpaRepository sources,
             SecurityJpaRepository securities, MarketPriceJpaRepository prices,
-            MarketPricePayloadParser parser, ObjectMapper mapper, MarketPriceBatchInsertJdbcRepository batchRepo) {
+            MarketPricePayloadParser parser, ObjectMapper mapper) {
         this.versions = versions;
         this.rawPayloads = rawPayloads;
         this.runs = runs;
@@ -58,7 +56,6 @@ public class MarketPriceWorkflowPersistenceService {
         this.prices = prices;
         this.parser = parser;
         this.mapper = mapper;
-        this.batchRepo = batchRepo;
     }
 
     @Transactional
@@ -304,7 +301,7 @@ public class MarketPriceWorkflowPersistenceService {
             price.setCanonical(true);
             created.add(price);
         }
-        int inserted = batchRepo.batchInsertMarketPrices(created);
+        int inserted = prices.saveAllAndFlush(created).size();
         return new int[]{inserted, 0, 0, 0, 0, 0};
     }
 

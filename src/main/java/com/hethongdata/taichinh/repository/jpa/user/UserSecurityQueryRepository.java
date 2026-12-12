@@ -1,4 +1,4 @@
-package com.hethongdata.taichinh.repository.jdbc.user;
+package com.hethongdata.taichinh.repository.jpa.user;
 
 import com.hethongdata.taichinh.service.user.UserReadSupport;
 import java.util.*;
@@ -12,9 +12,9 @@ public class UserSecurityQueryRepository {
     where f.company_id=:company and f.is_current and f.is_canonical
     """;
 
-  private final UserReadJdbcRepository read;
+  private final UserReadJpaRepository read;
 
-  public UserSecurityQueryRepository(UserReadJdbcRepository read) {
+  public UserSecurityQueryRepository(UserReadJpaRepository read) {
     this.read = read;
   }
 
@@ -23,14 +23,14 @@ public class UserSecurityQueryRepository {
     var args = new HashMap<String, Object>();
     args.put("search", UserReadSupport.search(search));
     args.put("activeOnly", activeOnly);
-    String where = UserReadJdbcRepository.SECURITY_JOIN
+    String where = UserReadJpaRepository.SECURITY_JOIN
         + "where (:activeOnly=false or (s.is_active and c.is_active)) and (s.symbol ilike :search or c.legal_name ilike :search or c.short_name ilike :search)";
     if (exchange != null && !exchange.isBlank()) {
       args.put("exchange", UserReadSupport.code(exchange));
       where += " and s.exchange=:exchange";
     }
     return read.page(
-        "select " + UserReadJdbcRepository.SECURITY_FIELDS, where, "order by s.symbol,s.exchange,s.id",
+        "select " + UserReadJpaRepository.SECURITY_FIELDS, where, "order by s.symbol,s.exchange,s.id",
         args, page, size, 100, "Stored master data; listing and shares may be incomplete or historical.");
   }
 
@@ -47,7 +47,7 @@ public class UserSecurityQueryRepository {
 
   public List<Map<String, Object>> findCompanySecurities(UUID companyId) {
     return read.rows(
-        "select " + UserReadJdbcRepository.SECURITY_FIELDS + UserReadJdbcRepository.SECURITY_JOIN + "where c.id=:id order by s.symbol,s.exchange,s.id",
+        "select " + UserReadJpaRepository.SECURITY_FIELDS + UserReadJpaRepository.SECURITY_JOIN + "where c.id=:id order by s.symbol,s.exchange,s.id",
         Map.of("id", companyId));
   }
 

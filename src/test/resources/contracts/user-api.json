@@ -4422,6 +4422,15 @@
       },
       "ApiError": {
         "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "upstreamStatus": {
             "type": [
               "integer",

@@ -188,11 +188,11 @@ public class FinancialStatementBuildPersistenceService {
             UUID approvedStatement) {
         List<FinancialStatementEntity> bucket = statements.findCurrentBucketForUpdate(
                 companyId, periodId, statementType, reportScope);
-        if (bucket.isEmpty()) throw new IllegalStateException("Không tìm thấy báo cáo tài chính vừa ghi");
+        if (bucket.isEmpty()) throw new IllegalStateException("Saved financial statement not found");
         Map<Long, DataSourceEntity> sourceById = new HashMap<>();
         for (FinancialStatementEntity row : bucket) {
             sourceById.computeIfAbsent(row.getDataSourceId(), id -> sources.findById(id)
-                    .orElseThrow(() -> new IllegalStateException("Không tìm thấy data source: " + id)));
+                    .orElseThrow(() -> new IllegalStateException("Data source not found: " + id)));
         }
         FinancialStatementEntity winner = bucket.stream().min(Comparator
                 .comparing((FinancialStatementEntity row) -> !row.getId().equals(approvedStatement))

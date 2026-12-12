@@ -18,10 +18,10 @@ public record ExternalFetchResponse(
 
     public ExternalFetchResponse {
         if (operation == null || sourceUri == null || fetchedAt == null) {
-            throw new IllegalArgumentException("Thiếu operation, sourceUri hoặc fetchedAt.");
+            throw new IllegalArgumentException("Missing operation, sourceUri or fetchedAt.");
         }
         if (httpStatus < 100 || httpStatus > 599) {
-            throw new IllegalArgumentException("Mã HTTP không hợp lệ: " + httpStatus);
+            throw new IllegalArgumentException("Invalid HTTP status: " + httpStatus);
         }
         provider = provider == null ? "unknown" : provider;
         contentType = contentType == null ? "application/octet-stream" : contentType;

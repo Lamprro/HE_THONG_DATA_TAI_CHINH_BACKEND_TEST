@@ -127,7 +127,7 @@ public class DataVersionEntity {
         status = "REJECTED";
         effectiveTo = Instant.now();
         notes = reason == null || reason.isBlank()
-                ? "Bị từ chối bởi workflow xử lý dữ liệu"
+                ? "Rejected by the data processing workflow"
                 : reason.substring(0, Math.min(reason.length(), 4000));
     }
 }

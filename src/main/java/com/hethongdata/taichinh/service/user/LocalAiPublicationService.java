@@ -111,6 +111,6 @@ public class LocalAiPublicationService {
     }
 
     private static ResponseStatusException invalid() {
-        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Kết quả Local AI không hợp lệ cho mã đã chọn");
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid Local AI result for the selected symbol");
     }
 }

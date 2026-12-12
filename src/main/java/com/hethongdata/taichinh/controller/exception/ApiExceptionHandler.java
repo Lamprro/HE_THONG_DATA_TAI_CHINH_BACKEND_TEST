@@ -31,13 +31,15 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiErrorResponse> validation(MethodArgumentNotValidException exception) {
-        String message =
-                exception.getBindingResult().getFieldErrors().stream()
-                        .findFirst()
-                        .map(error -> error.getField() + " " + error.getDefaultMessage())
-                        .orElse("Yêu cầu không hợp lệ.");
-        LOGGER.warn("Validation error on request: {}", message);
-        return error(HttpStatus.BAD_REQUEST, "VALIDATION", null, null, message);
+        var violation = exception.getBindingResult().getFieldError();
+        if (violation == null) return error(HttpStatus.BAD_REQUEST, "VALIDATION", null, null, "Invalid request.");
+        return invalidField("INVALID_FIELD", violation.getField(),
+                violation.getField() + " " + violation.getDefaultMessage());
+    }
+
+    private static ResponseEntity<ApiErrorResponse> invalidField(String code, String field, String message) {
+        return ResponseEntity.badRequest().body(
+                new ApiErrorResponse(Instant.now(), "VALIDATION", null, null, message, code, field));
     }
 
     @ExceptionHandler({IllegalArgumentException.class, InvalidPaginationException.class})
@@ -48,7 +50,7 @@ public class ApiExceptionHandler {
                 "VALIDATION",
                 null,
                 null,
-                exception.getMessage() == null ? "Yêu cầu không hợp lệ." : exception.getMessage());
+                exception.getMessage() == null ? "Invalid request." : exception.getMessage());
     }
 
     @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
@@ -70,11 +72,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
     ResponseEntity<ApiErrorResponse> invalidParameter(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception) {
         String type=exception.getRequiredType()==null?"supported value":exception.getRequiredType().getSimpleName();
-        return error(HttpStatus.BAD_REQUEST,"VALIDATION",null,null,"Invalid parameter '"+exception.getName()+"': expected "+type);
+        return invalidField("INVALID_PARAMETER", exception.getName(), "Invalid parameter '"+exception.getName()+"': expected "+type);
     }
     @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
     ResponseEntity<ApiErrorResponse> missingParameter(org.springframework.web.bind.MissingServletRequestParameterException exception) {
-        return error(HttpStatus.BAD_REQUEST,"VALIDATION",null,null,"Missing parameter '"+exception.getParameterName()+"'");
+        return invalidField("MISSING_PARAMETER", exception.getParameterName(), "Missing parameter '"+exception.getParameterName()+"'");
     }
 
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
@@ -120,7 +122,7 @@ public class ApiExceptionHandler {
         if (isDatabaseTimeout(exception)) {
             LOGGER.warn("Database query timed out");
             return error(HttpStatus.SERVICE_UNAVAILABLE, "DB_TIMEOUT", null, null,
-                    "Truy vấn dữ liệu quá lâu. Vui lòng thử lại hoặc giảm số bản ghi.");
+                    "Database query timed out. Please retry or reduce the page size.");
         }
         LOGGER.error("Unhandled internal server exception: {}", exception.getMessage(), exception);
         return error(
@@ -128,7 +130,7 @@ public class ApiExceptionHandler {
                 "INTERNAL_ERROR",
                 null,
                 null,
-                "Hệ thống đang gặp vấn đề. Vui lòng thử lại sau.");
+                "An internal error occurred. Please try again later.");
     }
 
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)

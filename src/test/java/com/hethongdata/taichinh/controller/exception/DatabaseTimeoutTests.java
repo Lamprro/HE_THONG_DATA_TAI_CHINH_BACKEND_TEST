@@ -37,7 +37,7 @@ class DatabaseTimeoutTests {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.category").value("DB_TIMEOUT"))
                 .andExpect(jsonPath("$.message").value(
-                        "Truy vấn dữ liệu quá lâu. Vui lòng thử lại hoặc giảm số bản ghi."));
+                        "Database query timed out. Please retry or reduce the page size."));
     }
 
     @Test

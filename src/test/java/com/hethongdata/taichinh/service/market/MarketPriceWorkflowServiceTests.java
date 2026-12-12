@@ -37,7 +37,7 @@ class MarketPriceWorkflowServiceTests {
         version.markActivated();
         assertThatThrownBy(() -> service.executeVersion(job, version.getId(), "MANUAL"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Phiên bản này đã được ghi vào bảng đích.");
+                .hasMessage("This version has already been written to the target table.");
         ReflectionTestUtils.setField(version,"status","REJECTED");
         assertThatThrownBy(()->service.executeVersion(job,version.getId(),"MANUAL"))
                 .isInstanceOf(IllegalArgumentException.class);

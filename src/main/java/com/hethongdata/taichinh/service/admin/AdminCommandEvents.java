@@ -22,7 +22,7 @@ public class AdminCommandEvents {
 
     public synchronized SseEmitter subscribe() {
         if (subscribers.size() >= 32) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Đã đạt giới hạn kết nối theo dõi.");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Event stream connection limit reached.");
         }
         var stream = new SseEmitter(TimeUnit.MINUTES.toMillis(5));
         stream.onCompletion(() -> subscribers.remove(stream));

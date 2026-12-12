@@ -39,7 +39,7 @@ public class DataVersionLifecycleService {
         if (!domain.equals(v.getDataDomain()))
             throw new IllegalArgumentException("Requires an ACTIVE " + domain + " data version");
         if ("ACTIVATED".equals(v.getStatus()))
-            throw new IllegalArgumentException("Phiên bản này đã được ghi vào bảng đích.");
+            throw new IllegalArgumentException("This version has already been written to the target table.");
         if (!"ACTIVE".equals(v.getStatus()))
             throw new IllegalArgumentException("Requires an ACTIVE " + domain + " data version");
         return v;
@@ -92,7 +92,7 @@ public class DataVersionLifecycleService {
         private final String expected;
 
         private SourceConflict(UUID rawId, String key, String observed, String expected) {
-            super(key + ": nguồn mới " + observed + ", nguồn hiện tại " + expected);
+            super(key + ": new source " + observed + ", current source " + expected);
             this.rawId = rawId;
             this.observed = observed;
             this.expected = expected;
@@ -102,14 +102,14 @@ public class DataVersionLifecycleService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void rejectBuildFailure(UUID versionId, String workflow, Throwable failure) {
         DataVersionEntity version = versions.findByIdForUpdate(versionId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy data version: " + versionId));
+                .orElseThrow(() -> new IllegalArgumentException("Data version not found: " + versionId));
         if (!"ACTIVE".equals(version.getStatus())) {
             return;
         }
         String detail = failure == null || failure.getMessage() == null || failure.getMessage().isBlank()
-                ? "Không xác định được chi tiết lỗi"
+                ? "No error details available"
                 : failure.getMessage();
-        version.markRejected("Workflow " + workflow + " không thể ghi dữ liệu: " + detail);
+        version.markRejected("Workflow " + workflow + " could not write data: " + detail);
         versions.save(version);
     }
 }

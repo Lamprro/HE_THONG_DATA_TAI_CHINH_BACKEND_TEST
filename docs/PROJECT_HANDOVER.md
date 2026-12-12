@@ -1,3 +1,9 @@
+# 12/12/2026 — Ngôn ngữ thông báo API
+
+Java dùng tiếng Anh cho thông báo hệ thống mới và cố định locale khi kiểm tra đầu vào. ApiError giữ category, message, runId, upstreamStatus và thêm code, field. Lỗi trường có mã MISSING_PARAMETER, INVALID_PARAMETER hoặc INVALID_FIELD. Các lỗi còn lại mặc định dùng category làm code. Đã đồng bộ OpenAPI và snapshot. FE Admin và User dùng apps/shared/apiMessages.ts để hiển thị tiếng Việt. Lịch sử Admin giữ chẩn đoán chưa có bản dịch. Không sửa DB cũ, nội dung nguồn, tên công ty hay prompt.
+
+Maven test đạt 299, bỏ qua 134. FE Admin 18 và User 21 bài đạt, cả hai qua TypeScript và Vite build local. Có dùng mock HTTP, chưa chạy kiểm thử tích hợp PostgreSQL riêng, nguồn thật hay production cho đợt này.
+
 # 12/12/2026 — Khai báo tham số truy vấn HTTP
 
 Hai API tra cứu Admin và external-financial-data/fetch khai báo từng @RequestParam. Tên lạ hoặc trùng trả HTTP 400 trên hai tuyến này. Admin truyền DatasetFilters tới service và repository, giữ 26 bộ lọc, page/size và rowOnly. API fetch kiểm tra tùy chọn theo operation. RAW_PROXY qua HTTP chỉ nhận các khóa khai báo trong ExternalOperation.queryOptions(). Cần đối chiếu các client proxy tùy chỉnh trước khi triển khai. Cấu hình JSON của job nội bộ vẫn hỗ trợ tham số nhà cung cấp.

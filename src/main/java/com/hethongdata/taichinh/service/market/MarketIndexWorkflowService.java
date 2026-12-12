@@ -41,7 +41,7 @@ public class MarketIndexWorkflowService {
     }
 
     public IngestionExecutionResponse execute(IngestionJobEntity job, String triggerType) {
-        if (!supports(job.getCode())) throw new IllegalArgumentException("Workflow index không được hỗ trợ");
+        if (!supports(job.getCode())) throw new IllegalArgumentException("Unsupported index workflow");
         String workflow = job.getCode();
         String rawType = PRICE_BUILD.equals(workflow) ? "INDEX_OHLCV" : "INDEX_MEMBERS";
         List<DataVersionEntity> candidates = versions.findByDataDomainAndStatusOrderByCreatedAtAsc(

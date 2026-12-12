@@ -173,8 +173,8 @@ public class NewsRecoveryService {
         ((ObjectNode) output).put("assessment", "PARTIAL");
         ((ArrayNode) output.path("limitations"))
             .add(
-                "Một số tài liệu không được đọc/lưu; xem manifest. Admin phải kiểm tra phạm vi"
-                    + " trước khi duyệt.");
+                "Some documents could not be read or saved. See the manifest. An administrator must review the scope"
+                    + " before approval.");
       }
       return store.finish(id, template, reply, output, metadata, retrieved);
     } catch (Exception e) {

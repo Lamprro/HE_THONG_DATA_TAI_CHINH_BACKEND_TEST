@@ -101,10 +101,10 @@ public class AccountSecurityService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 bytes");
         }
         if (accounts.existsByUsernameIgnoreCase(username)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tên đăng nhập đã tồn tại");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already exists");
         }
         if (accounts.existsByEmailIgnoreCase(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã được sử dụng");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already in use");
         }
         if (roles == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User role unavailable");

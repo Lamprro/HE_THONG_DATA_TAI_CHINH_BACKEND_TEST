@@ -229,17 +229,17 @@ public class AdminConsoleReadService {
   private String buildSkipReason(long skipped, String outputTable, JsonNode buildRun) {
     if (skipped <= 0) return null;
     JsonNode breakdown = buildRun == null ? null : buildRun.path("metadata").path("skipBreakdown");
-    String tableLabel = outputTable == null ? "bảng đích" : outputTable;
+    String tableLabel = outputTable == null ? "target table" : outputTable;
     if (breakdown != null && breakdown.isObject()) {
       long identical = breakdown.path("identicalOrUnchanged").asLong(0);
       long lowerPriority = breakdown.path("lowerPrioritySource").asLong(0);
       long stale = breakdown.path("staleObservation").asLong(0);
       var parts = new ArrayList<String>();
-      if (identical > 0) parts.add(identical + " bản ghi trùng hoàn toàn (không có thay đổi)");
-      if (lowerPriority > 0) parts.add(lowerPriority + " bản ghi trùng từ nguồn ưu tiên thấp hơn");
-      if (stale > 0) parts.add(stale + " bản ghi cũ hơn thời điểm đã lưu");
+      if (identical > 0) parts.add(identical + " unchanged");
+      if (lowerPriority > 0) parts.add(lowerPriority + " from a lower-priority source");
+      if (stale > 0) parts.add(stale + " older than the stored observation");
       if (!parts.isEmpty()) {
-        return "Bỏ qua " + skipped + " bản ghi trong " + tableLabel + ": " + String.join(", ", parts) + ".";
+        return "Skipped " + skipped + " records in " + tableLabel + ": " + String.join(", ", parts) + ".";
       }
     }
     return null;

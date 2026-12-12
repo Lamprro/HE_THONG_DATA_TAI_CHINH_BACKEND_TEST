@@ -24,21 +24,21 @@ public class MarketPricePayloadParser {
     public PriceBatch parse(JsonNode payload, String entityType, String sourceSymbol,
             Instant fetchedAt) {
         if (!"QUOTE".equalsIgnoreCase(entityType) && !"OHLCV".equalsIgnoreCase(entityType)) {
-            throw new IllegalArgumentException("Chỉ hỗ trợ payload QUOTE hoặc OHLCV");
+            throw new IllegalArgumentException("Only QUOTE or OHLCV payloads are supported");
         }
         if (payload == null || !payload.isObject() || !payload.path("data").isArray()
                 || payload.path("data").isEmpty()) {
-            throw new IllegalArgumentException("Payload giá thiếu mảng data không rỗng");
+            throw new IllegalArgumentException("Price payload requires a non-empty data array");
         }
         JsonNode data = payload.path("data");
         if (payload.has("count") && (!payload.path("count").canConvertToInt()
                 || payload.path("count").asInt() != data.size())) {
-            throw new IllegalArgumentException("count không khớp số dòng data");
+            throw new IllegalArgumentException("Count does not match the number of data rows");
         }
         String envelopeSymbol = text(payload, "symbol");
         String symbol = normalizedSymbol(envelopeSymbol == null ? sourceSymbol : envelopeSymbol);
         if (sourceSymbol != null && !sourceSymbol.equalsIgnoreCase(symbol)) {
-            throw new IllegalArgumentException("Mã trong payload khác source_symbol");
+            throw new IllegalArgumentException("Payload symbol does not match source_symbol");
         }
         boolean quote = "QUOTE".equalsIgnoreCase(entityType);
         String provider = text(payload, "provider");
@@ -48,10 +48,10 @@ public class MarketPricePayloadParser {
                 ? new BigDecimal("1000000000") : BigDecimal.ONE;
         Map<String, PriceRow> rows = new LinkedHashMap<>();
         for (JsonNode row : data) {
-            if (!row.isObject()) throw new IllegalArgumentException("Dòng giá phải là object");
+            if (!row.isObject()) throw new IllegalArgumentException("Price row must be an object");
             String rowSymbol = text(row, "symbol", "Symbol", "code", "ticker");
             if (rowSymbol != null && !symbol.equals(normalizedSymbol(rowSymbol))) {
-                throw new IllegalArgumentException("Dòng dữ liệu chứa mã khác mã yêu cầu");
+                throw new IllegalArgumentException("Data row symbol differs from the requested symbol");
             }
             String interval = quote ? "snapshot" : normalizedInterval(text(row, "interval_code", "interval"));
             Instant timestamp = quote
@@ -81,7 +81,7 @@ public class MarketPricePayloadParser {
             String key = timestamp + ":" + interval;
             PriceRow prior = rows.putIfAbsent(key, parsed);
             if (prior != null && !sameObservation(prior, parsed)) {
-                throw new IllegalArgumentException("Xung đột dữ liệu trùng thời điểm/interval: " + timestamp);
+                throw new IllegalArgumentException("Conflicting data for the same timestamp and interval: " + timestamp);
             }
         }
         return new PriceBatch(symbol, List.copyOf(rows.values()));
@@ -97,7 +97,7 @@ public class MarketPricePayloadParser {
         // Some daily providers return the trading date separately from an API retrieval-time
         // field named "time" (for example, "15:08:06"). Prefer the actual date.
         JsonNode value = field(row, "price_timestamp", "trading_date", "date", "Ngay", "time", "timestamp");
-        if (value == null) throw new IllegalArgumentException("Thiếu ngày/thời điểm giao dịch");
+        if (value == null) throw new IllegalArgumentException("Missing trading date or timestamp");
         String raw = value.asText().trim();
         try {
             return LocalDate.parse(raw, DateTimeFormatter.ofPattern("dd/MM/uuuu"))
@@ -123,18 +123,18 @@ public class MarketPricePayloadParser {
         catch (DateTimeParseException ignored) { }
         try { return LocalDate.parse(raw).atStartOfDay(VIETNAM_ZONE).toInstant(); }
         catch (DateTimeParseException exception) {
-            throw new IllegalArgumentException("Thời điểm giá không hợp lệ: " + raw, exception);
+            throw new IllegalArgumentException("Invalid price timestamp: " + raw, exception);
         }
     }
 
     private String normalizedInterval(String value) {
         if (value == null || value.equalsIgnoreCase("1D") || value.equalsIgnoreCase("daily")) return "1d";
-        throw new IllegalArgumentException("OHLCV hiện chỉ hỗ trợ interval 1d");
+        throw new IllegalArgumentException("OHLCV only supports the 1d interval");
     }
 
     private String normalizedSymbol(String value) {
         if (value == null || !value.trim().toUpperCase(Locale.ROOT).matches("[A-Z0-9._-]{1,20}")) {
-            throw new IllegalArgumentException("Thiếu mã chứng khoán hợp lệ");
+            throw new IllegalArgumentException("Missing or invalid security symbol");
         }
         return value.trim().toUpperCase(Locale.ROOT);
     }
@@ -150,28 +150,28 @@ public class MarketPricePayloadParser {
                 || high != null && high.compareTo(close) < 0
                 || low != null && open != null && low.compareTo(open) > 0
                 || low != null && low.compareTo(close) > 0) {
-            throw new IllegalArgumentException("Quan hệ OHLC không hợp lệ tại " + timestamp);
+            throw new IllegalArgumentException("Invalid OHLC values at " + timestamp);
         }
     }
 
     private void nonNegative(BigDecimal value, String name) {
         if (value != null && value.signum() < 0) {
-            throw new IllegalArgumentException(name + " không được âm");
+            throw new IllegalArgumentException(name + " cannot be negative");
         }
     }
 
     private BigDecimal decimal(JsonNode row, boolean required, String... names) {
         JsonNode value = field(row, names);
         if (value == null) {
-            if (required) throw new IllegalArgumentException("Thiếu trường " + names[0]);
+            if (required) throw new IllegalArgumentException("Missing field " + names[0]);
             return null;
         }
         if (!value.isNumber() && !value.isTextual()) {
-            throw new IllegalArgumentException("Trường " + names[0] + " phải là số");
+            throw new IllegalArgumentException("Field " + names[0] + " must be numeric");
         }
         try { return new BigDecimal(value.asText().trim()); }
         catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Trường " + names[0] + " phải là số hữu hạn", exception);
+            throw new IllegalArgumentException("Field " + names[0] + " must be a finite number", exception);
         }
     }
 

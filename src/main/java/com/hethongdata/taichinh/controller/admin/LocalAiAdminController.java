@@ -44,7 +44,7 @@ public class LocalAiAdminController {
     @GetMapping("/market-suite")
     public JsonNode marketPackages(@RequestParam(defaultValue = "") String version) {
         if (!version.matches("[a-z0-9-]{0,64}"))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phiên bản không hợp lệ");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid version");
         return call(HttpMethod.GET, "/api/market-suite" + (version.isEmpty() ? "" : "?include_version=" + version), null);
     }
 
@@ -56,7 +56,7 @@ public class LocalAiAdminController {
 
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 500)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trang không hợp lệ");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
     }
 
     @PostMapping("/market-suite/train")
@@ -70,7 +70,7 @@ public class LocalAiAdminController {
                                 @RequestParam(defaultValue = "") String ticker) {
         validatePage(page, size);
         if (!ticker.matches("[A-Za-z0-9]{0,12}"))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bộ lọc lịch sử dự báo không hợp lệ");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid forecast history filters");
         return call(HttpMethod.GET, "/api/market-suite/calls?page=" + page + "&size=" + size + "&ticker=" + ticker, null);
     }
 
@@ -101,7 +101,7 @@ public class LocalAiAdminController {
             @RequestParam(defaultValue = "") String symbol, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
         if (!symbol.matches("[A-Za-z0-9]{0,12}"))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã chứng khoán không hợp lệ");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid security symbol");
         return publications.managed(symbol, page, size);
     }
 
@@ -120,7 +120,7 @@ public class LocalAiAdminController {
             publications.hide(security, version, principal.getName());
         } else if (!publications.visible(security, version) && !publications.restore(security, version, principal.getName())) {
             if (exchange != null)
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Chưa có bản dự báo đã lưu cho mã và sàn này");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No saved forecast for this symbol and exchange");
             publications.show(security, version, ticker, marketPrediction(version, ticker), principal.getName());
         }
         return new Visibility(publications.visible(security, version));
@@ -172,21 +172,21 @@ public class LocalAiAdminController {
     }
 
     private JsonNode call(HttpMethod method, String path, Object body) {
-        if (token.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Thiếu cấu hình Local AI");
+        if (token.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local AI is not configured");
         try {
             var request = client.method(method).uri(path).headers(headers -> headers.setBearerAuth(token));
             if (body != null) request.body(body);
             return request.retrieve().body(JsonNode.class);
         } catch (RestClientResponseException error) {
             if (error.getStatusCode().value() == 409)
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Trạng thái tác vụ đã thay đổi");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The task state has changed");
             if (error.getStatusCode().value() == 404)
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bản ghi Local AI");
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Local AI record not found");
             if (error.getStatusCode().value() == 400 || error.getStatusCode().value() == 422)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dữ liệu yêu cầu Local AI không hợp lệ");
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Local AI trả HTTP " + error.getStatusCode().value());
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Local AI request");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Local AI returned HTTP " + error.getStatusCode().value());
         } catch (RestClientException error) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Không kết nối được Local AI");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not connect to Local AI");
         }
     }
 }

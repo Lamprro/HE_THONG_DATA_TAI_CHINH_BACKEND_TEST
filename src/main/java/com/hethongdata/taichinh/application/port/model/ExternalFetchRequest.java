@@ -21,7 +21,7 @@ public record ExternalFetchRequest(
 
     public ExternalFetchRequest {
         if (operation == null) {
-            throw new IllegalArgumentException("Thiếu tham số operation.");
+            throw new IllegalArgumentException("Missing operation parameter.");
         }
         provider = normalizeProvider(provider);
         symbol = normalizeSymbol(symbol);
@@ -29,13 +29,13 @@ public record ExternalFetchRequest(
         parameters = parameters == null ? Map.of() : Map.copyOf(parameters);
 
         if (requiresSymbol(operation) && symbol == null) {
-            throw new IllegalArgumentException("Thiếu mã chứng khoán symbol cho thao tác " + operation + ".");
+            throw new IllegalArgumentException("Missing symbol for operation " + operation + ".");
         }
         if (requiresProvider(operation) && provider == null) {
-            throw new IllegalArgumentException("Thiếu nhà cung cấp provider cho thao tác " + operation + ".");
+            throw new IllegalArgumentException("Missing provider for operation " + operation + ".");
         }
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
-            throw new IllegalArgumentException("Ngày bắt đầu không được sau ngày kết thúc.");
+            throw new IllegalArgumentException("Start date cannot be after end date.");
         }
         if ((operation==ExternalOperation.RATIO || operation==ExternalOperation.FOREIGN_TRADES)
                 && ((startDate==null)!=(endDate==null))) throw new IllegalArgumentException("History requires both start and end dates");
@@ -46,7 +46,7 @@ public record ExternalFetchRequest(
         };
         if (startDate != null && endDate != null
                 && startDate.plusYears(maximumYears).isBefore(endDate)) {
-            throw new IllegalArgumentException("Khoảng thời gian truy vấn vượt quá giới hạn của operation.");
+            throw new IllegalArgumentException("The date range exceeds the limit for this operation.");
         }
     }
 
@@ -134,7 +134,7 @@ public record ExternalFetchRequest(
         }
         normalized = normalized.toUpperCase(Locale.ROOT);
         if (!normalized.matches("[A-Z0-9._-]{1,20}")) {
-            throw new IllegalArgumentException("Mã chứng khoán chứa ký tự không được hỗ trợ.");
+            throw new IllegalArgumentException("The security symbol contains unsupported characters.");
         }
         return normalized;
     }

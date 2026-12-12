@@ -38,7 +38,7 @@ public class MarketPriceWorkflowService {
     public boolean supports(String code) { return WORKFLOW.equals(code); }
 
     public IngestionExecutionResponse execute(IngestionJobEntity job, String triggerType) {
-        if (!supports(job.getCode())) throw new IllegalArgumentException("Workflow market price không được hỗ trợ");
+        if (!supports(job.getCode())) throw new IllegalArgumentException("Unsupported market price workflow");
         List<DataVersionEntity> candidates = versions.findByDataDomainAndStatusOrderByCreatedAtAsc(
                 "MARKET_PRICE", "ACTIVE").stream().filter(this::containsPricePayload).toList();
         return executeCandidates(job, triggerType, candidates);

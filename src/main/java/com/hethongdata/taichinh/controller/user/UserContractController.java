@@ -65,6 +65,8 @@ public class UserContractController {
         "properties", Map.of(
             "timestamp", Map.of("type", "string", "format", "date-time"),
             "category", Map.of("type", "string"),
+            "code", Map.of("type", "string"),
+            "field", Map.of("type", List.of("string", "null")),
             "runId", Map.of("type", List.of("string", "null"), "format", "uuid"),
             "upstreamStatus", Map.of("type", List.of("integer", "null")),
             "message", Map.of("type", "string")));

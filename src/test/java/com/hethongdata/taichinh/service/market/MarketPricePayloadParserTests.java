@@ -135,7 +135,7 @@ class MarketPricePayloadParserTests {
                 """);
         assertThatThrownBy(() -> parser.parse(conflicting, "OHLCV", "FPT", Instant.EPOCH))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Xung đột dữ liệu trùng thời điểm");
+                .hasMessageContaining("Conflicting data for the same timestamp");
     }
     @org.junit.jupiter.api.Test
     void acceptsNestedVndAndRejectsConflictingUnits() throws Exception {

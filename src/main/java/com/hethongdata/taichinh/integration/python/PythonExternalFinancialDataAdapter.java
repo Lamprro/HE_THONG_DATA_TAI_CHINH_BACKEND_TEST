@@ -175,7 +175,7 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
             throw new ExternalFetchException(
                     ExternalErrorCategory.TRANSPORT,
                     null,
-                    "Không thể gọi dịch vụ dữ liệu tài chính.",
+                    "Could not reach the financial data service.",
                     exception);
         } catch (ExternalFetchException exception) {
             throw exception;
@@ -190,7 +190,7 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
             throw new ExternalFetchException(
                     ExternalErrorCategory.PROTOCOL,
                     null,
-                    "Dịch vụ dữ liệu tài chính đang gặp vấn đề. Vui lòng thử lại sau.",
+                    "The financial data service encountered an error. Please try again later.",
                     exception);
         }
     }
@@ -291,10 +291,10 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
     private String rawProxyPath(String provider, String upstreamPath) {
         if (!Set.of("vndirect", "cafef", "cafef-financial").contains(provider)
                 && !com.hethongdata.taichinh.service.financial.OfficialFinancialSources.isProvider(provider)) {
-            throw new IllegalArgumentException("Nhà cung cấp proxy không được hỗ trợ: " + provider);
+            throw new IllegalArgumentException("Unsupported proxy provider: " + provider);
         }
         if (upstreamPath.isBlank() || upstreamPath.startsWith("/") || upstreamPath.contains("..")) {
-            throw new IllegalArgumentException("upstream_path phải là đường dẫn tương đối an toàn.");
+            throw new IllegalArgumentException("upstream_path must be a safe relative path.");
         }
         return "/api/v1/proxy/" + provider + "/" + upstreamPath;
     }
@@ -340,7 +340,7 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
 
     private String equityProvider(String provider) {
         if (provider == null || !EQUITY_PROVIDERS.contains(provider)) {
-            throw new IllegalArgumentException("Nhà cung cấp dữ liệu chứng khoán không được hỗ trợ: " + provider);
+            throw new IllegalArgumentException("Unsupported equity provider: " + provider);
         }
         return provider;
     }
@@ -349,7 +349,7 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
         String value = request.parameters().get(name);
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(
-                    "Thiếu tham số " + name + " cho thao tác " + request.operation() + ".");
+                    "Missing parameter " + name + " for operation " + request.operation() + ".");
         }
         return value.trim();
     }
@@ -358,7 +358,7 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
         String normalized = statement.trim().toLowerCase(Locale.ROOT).replace('-', '_');
         if (!Set.of("balance_sheet", "income_statement", "cash_flow").contains(normalized)) {
             throw new IllegalArgumentException(
-                    "Loại báo cáo tài chính không được hỗ trợ: " + statement);
+                    "Unsupported financial statement type: " + statement);
         }
         return provider.equals("vnstock") ? normalized : normalized.replace('_', '-');
     }
@@ -386,8 +386,8 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
 
     private String safeTransportMessage(ExternalErrorCategory category) {
         return category == ExternalErrorCategory.TIMEOUT
-                ? "Dịch vụ dữ liệu tài chính phản hồi quá thời gian. Vui lòng thử lại sau."
-                : "Dịch vụ dữ liệu tài chính hiện không khả dụng. Vui lòng thử lại sau.";
+                ? "The financial data service timed out. Please try again later."
+                : "The financial data service is unavailable. Please try again later.";
     }
 
     private ExternalErrorCategory classifyUpstreamStatus(int status) {
@@ -402,15 +402,15 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
 
     private String friendlyUpstreamMessage(ExternalFetchRequest request, int status) {
         if (status == 404 && request.symbol() != null && !request.symbol().isBlank()) {
-            return "Không tìm thấy mã "
+            return "Symbol not found: "
                     + request.symbol().toUpperCase(Locale.ROOT)
-                    + " trên nhà cung cấp "
+                    + " on provider "
                     + request.provider()
-                    + ". Vui lòng kiểm tra lại mã chứng khoán.";
+                    + ". Please check the security symbol.";
         }
         if (status == 429) {
-            return "Nhà cung cấp dữ liệu đang giới hạn số lần gọi. Vui lòng thử lại sau.";
+            return "The data provider rate limit was reached. Please try again later.";
         }
-        return "Dịch vụ dữ liệu tài chính đang tạm thời không khả dụng. Vui lòng thử lại sau.";
+        return "The financial data service is temporarily unavailable. Please try again later.";
     }
 }

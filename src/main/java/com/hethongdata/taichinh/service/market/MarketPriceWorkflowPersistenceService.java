@@ -63,9 +63,9 @@ public class MarketPriceWorkflowPersistenceService {
         DataVersionEntity version = activeVersion(versionId);
         List<RawPayloadEntity> payloads = rawPayloads.findByIngestionRunIdOrderByFetchedAtDesc(
                 version.getIngestionRunId());
-        if (payloads.isEmpty()) throw new IllegalStateException("Data version không có raw payload");
+        if (payloads.isEmpty()) throw new IllegalStateException("Data version has no raw payload");
         if (payloads.stream().anyMatch(raw -> !isMarketPriceType(raw.getEntityType()))) {
-            throw new IllegalStateException("Data version MARKET_PRICE chứa loại payload không phù hợp");
+            throw new IllegalStateException("Unexpected payload type for MARKET_PRICE");
         }
         int inserted = 0, updated = 0, fetched = 0, skipped = 0;
         int skippedSameSource = 0, skippedDuplicateSource = 0, skippedStale = 0;
@@ -166,9 +166,9 @@ public class MarketPriceWorkflowPersistenceService {
 
     private DataVersionEntity activeVersion(UUID id) {
         DataVersionEntity version = versions.findByIdForUpdate(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy data version"));
+                .orElseThrow(() -> new IllegalArgumentException("Data version not found"));
         if (!"MARKET_PRICE".equals(version.getDataDomain()) || !"ACTIVE".equals(version.getStatus())) {
-            throw new IllegalStateException("Data version không còn ACTIVE thuộc MARKET_PRICE");
+            throw new IllegalStateException("Data version is no longer ACTIVE for MARKET_PRICE");
         }
         return version;
     }
@@ -176,18 +176,18 @@ public class MarketPriceWorkflowPersistenceService {
     private SecurityEntity lockedSecurity(RawPayloadEntity raw, String symbol) {
         SecurityEntity found = raw.getSecurityId() == null
                 ? securities.findBySymbolIgnoreCase(symbol)
-                    .orElseThrow(() -> new IllegalArgumentException("Chưa có securities.symbol: " + symbol))
+                    .orElseThrow(() -> new IllegalArgumentException("Unknown security symbol: " + symbol))
                 : securities.findById(raw.getSecurityId())
-                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy security_id của raw payload"));
+                    .orElseThrow(() -> new IllegalArgumentException("Raw payload security_id not found"));
         if (!found.getSymbol().equalsIgnoreCase(symbol)) {
-            throw new IllegalArgumentException("security_id không khớp symbol của payload");
+            throw new IllegalArgumentException("security_id does not match the payload symbol");
         }
         return securities.findByIdForUpdate(found.getId()).orElseThrow();
     }
 
     private void reconcileCanonical(UUID securityId, Instant timestamp, String interval, UUID approvedVersion) {
         List<MarketPriceEntity> bucket = prices.findBucketForUpdate(securityId, timestamp, interval);
-        if (bucket.isEmpty()) throw new IllegalStateException("Không tìm thấy giá vừa ghi");
+        if (bucket.isEmpty()) throw new IllegalStateException("Saved price not found");
         Map<Long, DataSourceEntity> sourceById = new HashMap<>();
         for (MarketPriceEntity row : bucket) {
             sourceById.computeIfAbsent(row.getDataSourceId(), this::source);
@@ -281,7 +281,7 @@ public class MarketPriceWorkflowPersistenceService {
         if (canonical.isEmpty()) return false;
         var current = canonical.get();
         DataVersionLifecycleService.requireMatchingSource(raw.getId(),
-                "Giá đóng cửa " + raw.getSourceSymbol() + " "
+                "Closing price " + raw.getSourceSymbol() + " "
                         + row.timestamp().atZone(MarketPricePayloadParser.VIETNAM_ZONE).toLocalDate(),
                 row.close(), current.getClosePrice(), BigDecimal.ZERO);
         return SOURCE_PRIORITY.compare(raw.getDataSource(),
@@ -321,7 +321,7 @@ public class MarketPriceWorkflowPersistenceService {
 
     private DataSourceEntity source(Long sourceId) {
         return sources.findById(sourceId)
-                .orElseThrow(() -> new IllegalStateException("Không tìm thấy data source: " + sourceId));
+                .orElseThrow(() -> new IllegalStateException("Data source not found: " + sourceId));
     }
 
     private boolean isMarketPriceType(String value) {

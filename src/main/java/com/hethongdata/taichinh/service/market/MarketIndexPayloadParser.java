@@ -31,16 +31,16 @@ public class MarketIndexPayloadParser {
         String interval = text(payload, "interval");
         if (interval == null) interval = "1D";
         if (!"1D".equalsIgnoreCase(interval)) {
-            throw new IllegalArgumentException("Chỉ hỗ trợ nến chỉ số theo ngày (1D)");
+            throw new IllegalArgumentException("Only daily index candles (1D) are supported");
         }
         List<PriceBar> bars = new ArrayList<>();
         Set<Instant> timestamps = new HashSet<>();
         for (JsonNode row : data) {
-            if (!row.isObject()) throw new IllegalArgumentException("Dòng giá chỉ số phải là object");
+            if (!row.isObject()) throw new IllegalArgumentException("Index price row must be an object");
             Instant timestamp = timestamp(field(row, "trading_date", "date", "time", "timestamp"))
                     .atZone(VIETNAM_ZONE).toLocalDate().atStartOfDay(VIETNAM_ZONE).toInstant();
             if (!timestamps.add(timestamp)) {
-                throw new IllegalArgumentException("Trùng thời điểm nến chỉ số trong cùng payload: " + timestamp);
+                throw new IllegalArgumentException("Duplicate index candle timestamp in payload: " + timestamp);
             }
             BigDecimal open = requiredDecimal(row, "open", "open_value", "open_price");
             BigDecimal high = requiredDecimal(row, "high", "high_value", "high_price");
@@ -51,10 +51,10 @@ public class MarketIndexPayloadParser {
             if (open.signum() < 0 || high.signum() < 0 || low.signum() < 0 || close.signum() < 0
                     || high.compareTo(open.max(close).max(low)) < 0
                     || low.compareTo(open.min(close).min(high)) > 0) {
-                throw new IllegalArgumentException("OHLC của chỉ số không hợp lệ tại " + timestamp);
+                throw new IllegalArgumentException("Invalid index OHLC values at " + timestamp);
             }
             if ((volume != null && volume.signum() < 0) || (value != null && value.signum() < 0)) {
-                throw new IllegalArgumentException("Khối lượng hoặc giá trị giao dịch âm tại " + timestamp);
+                throw new IllegalArgumentException("Negative volume or trading value at " + timestamp);
             }
             bars.add(new PriceBar(timestamp, "1d", open, high, low, close, volume, value));
         }
@@ -69,10 +69,10 @@ public class MarketIndexPayloadParser {
                 : timestampTextToDate(dateText);
         Map<String, Member> bySymbol = new LinkedHashMap<>();
         for (JsonNode row : data) {
-            if (!row.isObject()) throw new IllegalArgumentException("Dòng thành viên phải là object");
+            if (!row.isObject()) throw new IllegalArgumentException("Index member row must be an object");
             String symbol = text(row, "symbol", "ticker", "code", "organ_code", "stock_code", "stockCode");
             if (symbol == null || !symbol.toUpperCase(Locale.ROOT).matches("[A-Z0-9._-]{1,20}")) {
-                throw new IllegalArgumentException("Mã chứng khoán thành viên không hợp lệ");
+                throw new IllegalArgumentException("Invalid index member symbol");
             }
             symbol = symbol.toUpperCase(Locale.ROOT);
             BigDecimal weight;
@@ -83,12 +83,12 @@ public class MarketIndexPayloadParser {
                 weight = optionalDecimal(row, "weight", "ratio", "proportion");
             }
             if (weight != null && (weight.signum() < 0 || weight.compareTo(BigDecimal.ONE) > 0)) {
-                throw new IllegalArgumentException("Tỷ trọng thành viên ngoài khoảng 0..1: " + symbol);
+                throw new IllegalArgumentException("Index member weight outside 0..1: " + symbol);
             }
             if (weight != null) weight = weight.setScale(8, RoundingMode.HALF_UP);
             Member prior = bySymbol.putIfAbsent(symbol, new Member(symbol, weight));
             if (prior != null && !equalValue(prior.weight(), weight)) {
-                throw new IllegalArgumentException("Trùng mã thành viên với tỷ trọng khác nhau: " + symbol);
+                throw new IllegalArgumentException("Duplicate index member with different weights: " + symbol);
             }
         }
         return new MemberSnapshot(code, date, List.copyOf(bySymbol.values()));
@@ -97,12 +97,12 @@ public class MarketIndexPayloadParser {
     private JsonNode rows(JsonNode payload) {
         if (payload == null || !payload.isObject() || !payload.path("data").isArray()
                 || payload.path("data").isEmpty()) {
-            throw new IllegalArgumentException("Payload chỉ số thiếu mảng data không rỗng");
+            throw new IllegalArgumentException("Index payload requires a non-empty data array");
         }
         JsonNode data = payload.path("data");
         if (payload.has("count") && (!payload.path("count").canConvertToInt()
                 || payload.path("count").asInt() != data.size())) {
-            throw new IllegalArgumentException("count không khớp số dòng data");
+            throw new IllegalArgumentException("Count does not match the number of data rows");
         }
         return data;
     }
@@ -111,17 +111,17 @@ public class MarketIndexPayloadParser {
         String declared = text(payload, "symbol", "index_code", "indexCode");
         String code = declared == null ? sourceCode : declared;
         if (code == null || !code.toUpperCase(Locale.ROOT).matches("[A-Z0-9._-]{1,20}")) {
-            throw new IllegalArgumentException("Thiếu mã chỉ số hợp lệ");
+            throw new IllegalArgumentException("Missing or invalid index code");
         }
         if (sourceCode != null && declared != null && !sourceCode.equalsIgnoreCase(declared)) {
-            throw new IllegalArgumentException("Mã chỉ số trong payload khác mã của yêu cầu");
+            throw new IllegalArgumentException("Index code does not match the request");
         }
         return code.toUpperCase(Locale.ROOT);
     }
 
     public Instant timestamp(JsonNode value) {
         if (value == null || value.isNull() || value.asText().isBlank()) {
-            throw new IllegalArgumentException("Thiếu thời điểm giao dịch của chỉ số");
+            throw new IllegalArgumentException("Missing index trading timestamp");
         }
         String text = value.asText().trim();
         if (text.matches("-?\\d{10,13}")) {
@@ -141,7 +141,7 @@ public class MarketIndexPayloadParser {
         catch (DateTimeParseException ignored) { }
         try { return LocalDate.parse(text).atStartOfDay(VIETNAM_ZONE).toInstant(); }
         catch (DateTimeParseException exception) {
-            throw new IllegalArgumentException("Thời điểm chỉ số không hợp lệ: " + text, exception);
+            throw new IllegalArgumentException("Invalid index timestamp: " + text, exception);
         }
     }
 
@@ -167,7 +167,7 @@ public class MarketIndexPayloadParser {
 
     private BigDecimal requiredDecimal(JsonNode row, String... names) {
         JsonNode value = field(row, names);
-        if (value == null) throw new IllegalArgumentException("Thiếu trường số: " + names[0]);
+        if (value == null) throw new IllegalArgumentException("Missing numeric field: " + names[0]);
         return decimal(value, names[0]);
     }
 
@@ -178,11 +178,11 @@ public class MarketIndexPayloadParser {
 
     private BigDecimal decimal(JsonNode value, String field) {
         if (!value.isNumber() && !value.isTextual()) {
-            throw new IllegalArgumentException("Trường " + field + " phải là số");
+            throw new IllegalArgumentException("Field " + field + " must be numeric");
         }
         try { return new BigDecimal(value.asText().trim()); }
         catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Trường " + field + " phải là số hữu hạn", exception);
+            throw new IllegalArgumentException("Field " + field + " must be a finite number", exception);
         }
     }
 

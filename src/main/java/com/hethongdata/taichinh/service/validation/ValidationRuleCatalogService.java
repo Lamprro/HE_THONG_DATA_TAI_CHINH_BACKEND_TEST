@@ -67,10 +67,10 @@ public class ValidationRuleCatalogService {
             Boolean active,
             JsonNode ruleConfig) {
         ValidationRuleEntity entity = rules.findById(ruleId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy luật validation: " + ruleId));
+                .orElseThrow(() -> new IllegalArgumentException("Validation rule not found: " + ruleId));
         if (severity != null && !severity.isBlank()
                 && !List.of("CRITICAL", "ERROR", "WARNING", "INFO").contains(severity.trim().toUpperCase())) {
-            throw new IllegalArgumentException("Severity phải thuộc CRITICAL, ERROR, WARNING hoặc INFO");
+            throw new IllegalArgumentException("Severity must be CRITICAL, ERROR, WARNING or INFO");
         }
         String normalizedSeverity = severity == null || severity.isBlank()
                 ? null : severity.trim().toUpperCase();

@@ -65,9 +65,9 @@ public class MarketIndexWorkflowPersistenceService {
         DataVersionEntity version = activeVersion(versionId);
         List<RawPayloadEntity> payloads = rawPayloads.findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(
                 version.getIngestionRunId(), "INDEX_OHLCV");
-        if (payloads.isEmpty()) throw new IllegalStateException("Version không có raw INDEX_OHLCV");
+        if (payloads.isEmpty()) throw new IllegalStateException("Version has no raw INDEX_OHLCV payload");
         if (payloads.size() != rawPayloads.countByIngestionRunId(version.getIngestionRunId())) {
-            throw new IllegalStateException("Một data version chứa nhiều loại raw payload");
+            throw new IllegalStateException("A data version contains multiple raw payload types");
         }
         int inserted = 0, updated = 0, fetched = 0, skipped = 0;
         for (RawPayloadEntity raw : payloads) {
@@ -114,9 +114,9 @@ public class MarketIndexWorkflowPersistenceService {
         DataVersionEntity version = activeVersion(versionId);
         List<RawPayloadEntity> payloads = rawPayloads.findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(
                 version.getIngestionRunId(), "INDEX_MEMBERS");
-        if (payloads.isEmpty()) throw new IllegalStateException("Version không có raw INDEX_MEMBERS");
+        if (payloads.isEmpty()) throw new IllegalStateException("Version has no raw INDEX_MEMBERS payload");
         if (payloads.size() != rawPayloads.countByIngestionRunId(version.getIngestionRunId())) {
-            throw new IllegalStateException("Một data version chứa nhiều loại raw payload");
+            throw new IllegalStateException("A data version contains multiple raw payload types");
         }
         int inserted = 0, updated = 0, fetched = 0;
         for (RawPayloadEntity raw : payloads) {
@@ -125,20 +125,20 @@ public class MarketIndexWorkflowPersistenceService {
             LocalDate date = snapshot.snapshotDate();
             var newest = memberships.findTopByMarketIndexIdOrderByEffectiveFromDesc(index.getId());
             if (newest.isPresent() && newest.get().getEffectiveFrom().isAfter(date)) {
-                throw new IllegalArgumentException("Snapshot cũ hơn lịch sử membership đã xử lý");
+                throw new IllegalArgumentException("Snapshot predates the processed membership history");
             }
             Map<UUID, BigDecimal> desired = new HashMap<>();
             for (var member : snapshot.rows()) {
                 SecurityEntity security = securities.findBySymbolIgnoreCase(member.symbol())
                         .orElseThrow(() -> new IllegalArgumentException(
-                                "Chưa có securities.symbol: " + member.symbol()));
+                                "Unknown security symbol: " + member.symbol()));
                 desired.put(security.getId(), member.weight());
             }
             fetched += desired.size();
             Map<UUID, SecurityIndexMembershipEntity> open = new HashMap<>();
             for (SecurityIndexMembershipEntity row : memberships.findOpenForUpdate(index.getId())) {
                 if (open.putIfAbsent(row.getSecurityId(), row) != null) {
-                    throw new IllegalStateException("Nhiều membership đang mở cho cùng index/security");
+                    throw new IllegalStateException("Multiple open memberships for the same index and security");
                 }
             }
             for (var entry : desired.entrySet()) {
@@ -159,7 +159,7 @@ public class MarketIndexWorkflowPersistenceService {
                     }
                 } else if (!equalWeight(current.getWeight(), weight)) {
                     if (current.getEffectiveFrom().isAfter(date)) {
-                        throw new IllegalArgumentException("Snapshot cũ hơn membership đang mở");
+                        throw new IllegalArgumentException("Snapshot predates the open membership");
                     }
                     if (current.getEffectiveFrom().equals(date)) {
                         current.correctSameDay(weight);
@@ -177,7 +177,7 @@ public class MarketIndexWorkflowPersistenceService {
             }
             for (SecurityIndexMembershipEntity removed : open.values()) {
                 if (!removed.getEffectiveFrom().isBefore(date)) {
-                    throw new IllegalArgumentException("Không thể đóng membership trong chính ngày mở; cần đối soát snapshot");
+                    throw new IllegalArgumentException("Cannot close a membership on its opening date. Reconcile the snapshot first.");
                 }
                 removed.close(date.minusDays(1));
                 memberships.save(removed);
@@ -202,21 +202,21 @@ public class MarketIndexWorkflowPersistenceService {
 
     private DataVersionEntity activeVersion(UUID id) {
         DataVersionEntity version = versions.findByIdForUpdate(id)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy data version"));
+                .orElseThrow(() -> new IllegalArgumentException("Data version not found"));
         if (!"MARKET_INDEX".equals(version.getDataDomain()) || !"ACTIVE".equals(version.getStatus())) {
-            throw new IllegalStateException("Data version không còn ACTIVE thuộc MARKET_INDEX");
+            throw new IllegalStateException("Data version is no longer ACTIVE for MARKET_INDEX");
         }
         return version;
     }
 
     private MarketIndexEntity lockedIndex(String code) {
         return indices.findByCodeForUpdate(code)
-                .orElseThrow(() -> new IllegalArgumentException("Chưa có market_indices.code: " + code));
+                .orElseThrow(() -> new IllegalArgumentException("Unknown market index code: " + code));
     }
 
     private void reconcileCanonical(UUID indexId, Instant timestamp, String interval) {
         List<IndexPriceEntity> bucket = prices.findBucketForUpdate(indexId, timestamp, interval);
-        if (bucket.isEmpty()) throw new IllegalStateException("Không tìm thấy nến chỉ số vừa ghi");
+        if (bucket.isEmpty()) throw new IllegalStateException("Saved index candle not found");
         Map<Long, DataSourceEntity> sourceById = new HashMap<>();
         for (IndexPriceEntity row : bucket) {
             sourceById.computeIfAbsent(row.getDataSourceId(), this::source);
@@ -234,7 +234,7 @@ public class MarketIndexWorkflowPersistenceService {
 
     private DataSourceEntity source(Long sourceId) {
         return sources.findById(sourceId)
-                .orElseThrow(() -> new IllegalStateException("Không tìm thấy data source: " + sourceId));
+                .orElseThrow(() -> new IllegalStateException("Data source not found: " + sourceId));
     }
 
     private boolean equalWeight(BigDecimal left, BigDecimal right) {

@@ -304,7 +304,7 @@ public class ForecastRunStore {
 
   public JsonNode retryRequest(UUID run) {
     return repo.findRetryRequest(run, ForecastPromptService.TASK).map(json::read)
-        .orElseThrow(() -> new IllegalArgumentException("Lượt dự báo này không còn đủ điều kiện chạy lại."));
+        .orElseThrow(() -> new IllegalArgumentException("This forecast run is no longer eligible for retry."));
   }
 
   public List<Result> results(UUID security, int limit) {

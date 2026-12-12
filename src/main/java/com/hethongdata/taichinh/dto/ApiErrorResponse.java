@@ -23,4 +23,11 @@ public final class ApiErrorResponse {
     private final Integer upstreamStatus;
 
     private final String message;
+
+    private final String code;
+    private final String field;
+
+    public ApiErrorResponse(Instant timestamp, String category, UUID runId, Integer upstreamStatus, String message) {
+        this(timestamp, category, runId, upstreamStatus, message, category, null);
+    }
 }

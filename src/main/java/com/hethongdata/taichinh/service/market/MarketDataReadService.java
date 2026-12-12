@@ -43,11 +43,11 @@ public class MarketDataReadService {
     public Page<MarketPriceEntity> securityPrices(String symbol, int page, int size, String interval) {
         SecurityEntity security = securities.findBySymbolIgnoreCase(symbol)
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "Không tìm thấy mã chứng khoán: " + symbol));
+                        "Security symbol not found: " + symbol));
         if (interval != null && !interval.isBlank()) {
             String normalized = interval.trim().toLowerCase(java.util.Locale.ROOT);
             if (!"1d".equals(normalized) && !"snapshot".equals(normalized)) {
-                throw new IllegalArgumentException("interval phải là 1d hoặc snapshot");
+                throw new IllegalArgumentException("interval must be 1d or snapshot");
             }
             return prices.findBySecurityIdAndIntervalCodeAndIsCanonicalTrueOrderByPriceTimestampDesc(
                     security.getId(), normalized, PageRequest.of(page, size));
@@ -75,6 +75,6 @@ public class MarketDataReadService {
 
     private MarketIndexEntity index(String code) {
         return indices.findByCodeIgnoreCase(code)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy mã chỉ số: " + code));
+                .orElseThrow(() -> new IllegalArgumentException("Index code not found: " + code));
     }
 }

@@ -65,7 +65,7 @@ public class UserWatchlistService {
                 .anyMatch(row -> row.symbol().equals(normalized.symbol()) && row.exchange().equals(normalized.exchange()));
         if (!exists) {
             if (current.size() >= MAX_ITEMS) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Danh sách theo dõi đã đạt tối đa 100 mã.");
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The watchlist limit of 100 symbols has been reached.");
             }
             items.insertIgnore(
                     UUID.randomUUID(),
@@ -146,7 +146,7 @@ public class UserWatchlistService {
         boolean exists = current.stream().anyMatch(row -> row.symbol().equals(normalized.symbol()) && row.exchange().equals(normalized.exchange()));
         if (!exists) {
             if (current.size() >= MAX_ITEMS) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Danh sách theo dõi đã đạt tối đa 100 mã.");
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The watchlist limit of 100 symbols has been reached.");
             }
             current.add(normalized);
         }
@@ -212,7 +212,7 @@ public class UserWatchlistService {
         try {
             redis.opsForValue().set(GUEST_REDIS_PREFIX + guestId, json.writeValueAsString(list), GUEST_TTL);
         } catch (Exception ex) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Không thể lưu phiên theo dõi tạm thời.");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not save the guest watchlist session.");
         }
     }
 

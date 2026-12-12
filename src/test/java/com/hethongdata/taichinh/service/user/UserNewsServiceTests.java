@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos.Result;
 import com.hethongdata.taichinh.repository.jpa.user.UserNewsQueryRepository;
-import com.hethongdata.taichinh.repository.jpa.user.UserReadJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.user.UserSecurityQueryRepository;
 import com.hethongdata.taichinh.service.forecast.ForecastRunStore;
 import com.hethongdata.taichinh.service.llm.LlmRunStore;
 import java.util.*;
@@ -16,9 +16,9 @@ class UserNewsServiceTests {
   final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
   final LlmRunStore results = mock(LlmRunStore.class);
   final ForecastRunStore forecasts = mock(ForecastRunStore.class);
-  final UserReadJpaRepository jdbcRepo = mock(UserReadJpaRepository.class);
-  final UserReadSupport read = spy(new UserReadSupport(jdbcRepo, json));
-  final UserNewsQueryRepository newsRepo = spy(new UserNewsQueryRepository(jdbcRepo));
+  final UserSecurityQueryRepository securityRepo = mock(UserSecurityQueryRepository.class);
+  final UserReadSupport read = spy(new UserReadSupport(securityRepo, json));
+  final UserNewsQueryRepository newsRepo = mock(UserNewsQueryRepository.class, CALLS_REAL_METHODS);
   final UserNewsService service = new UserNewsService(newsRepo, read, results, forecasts);
   static final String VISIBLE = "Published news article";
 
@@ -49,18 +49,18 @@ class UserNewsServiceTests {
     verify(forecasts).results(id, 5);
     verifyNoMoreInteractions(forecasts);
     verifyNoInteractions(results);
-    verify(jdbcRepo, never()).one(anyString(), anyMap(), eq(VISIBLE));
+    verify(newsRepo, never()).one(anyString(), anyMap(), eq(VISIBLE));
   }
 
   @Test void newsUsesNativeCurrentSourceAndPolicyReaderAndDoesNotExposeOperationalFields() throws Exception {
     UUID id = UUID.randomUUID();
-    doReturn(Map.of("id", id)).when(jdbcRepo).one(anyString(), anyMap(), eq(VISIBLE));
+    doReturn(Map.of("id", id)).when(newsRepo).one(anyString(), anyMap(), eq(VISIBLE));
     when(results.results(id)).thenReturn(List.of(json.readTree(
         "{\"id\":\"fixture-result-id\",\"task_code\":\"NEWS_SUMMARY\",\"quality_status\":\"VALID\",\"created_at\":\"2026-10-01T00:00:00Z\",\"data\":{\"value\":9007199254740993,\"evidence\":[{\"segment_id\":\"s01\",\"quote\":\"Quoted text\"}],\"company_id\":\"internal-company\"},\"attempts\":[\"private\"]}")));
     String value = json.writeValueAsString(service.analysis(id));
     assertThat(value).contains("\"9007199254740993\"", "Quoted text")
         .doesNotContain("attempts", "private", "fixture-result-id", "segment_id", "company_id", "internal-company");
-    verify(jdbcRepo).one(contains("n.id=:id"), eq(Map.of("id", id)), eq(VISIBLE));
+    verify(newsRepo).one(contains("n.id=:id"), eq(Map.of("id", id)), eq(VISIBLE));
     verify(results).results(id);
     verifyNoMoreInteractions(results);
     verifyNoInteractions(forecasts);
@@ -68,7 +68,7 @@ class UserNewsServiceTests {
 
   @Test void missingResultsStayEmptyAndBadLimitDoesNotReadOrExecuteAnything() {
     UUID id = UUID.randomUUID();
-    doReturn(Map.of("id", id)).when(jdbcRepo).one(anyString(), anyMap(), eq(VISIBLE));
+    doReturn(Map.of("id", id)).when(newsRepo).one(anyString(), anyMap(), eq(VISIBLE));
     when(results.results(id)).thenReturn(List.of());
     assertThat(service.analysis(id).data()).isEmpty();
     assertThatThrownBy(() -> service.forecasts("FPT", null, 21)).isInstanceOf(IllegalArgumentException.class);

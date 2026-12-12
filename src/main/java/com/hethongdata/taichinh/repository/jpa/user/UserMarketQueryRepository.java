@@ -1,39 +1,33 @@
 package com.hethongdata.taichinh.repository.jpa.user;
 
+import com.hethongdata.taichinh.entity.MarketPriceEntity;
 import com.hethongdata.taichinh.service.user.UserReadSupport;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-@Repository
-public class UserMarketQueryRepository {
-  public static final String PRICE_FIELDS = """
-    p.id,p.price_timestamp as "timestamp",(p.price_timestamp at time zone 'Asia/Ho_Chi_Minh')::date as "tradingDate",
-    p.interval_code as "interval",p.open_price as "open",p.high_price as "high",p.low_price as "low",p.close_price as "close",
-    p.volume,p.trading_value as "tradingValue",p.price_basis as "priceBasis",p.updated_at as "storedAt",
-    d.code as "sourceCode",d.name as "sourceName",p.data_version_id as "versionId",security.currency,'SHARES' as "volumeUnit"
+public interface UserMarketQueryRepository extends JpaRepository<MarketPriceEntity, Long>, UserReadOperations {
+  String PRICE_FIELDS = """
+    p.id as id,p.priceTimestamp as timestamp,cast(function('timezone','Asia/Ho_Chi_Minh',p.priceTimestamp) as LocalDate) as tradingDate,
+    p.intervalCode as interval,p.openPrice as open,p.highPrice as high,p.lowPrice as low,p.closePrice as close,
+    p.volume as volume,p.tradingValue as tradingValue,p.priceBasis as priceBasis,p.updatedAt as storedAt,
+    d.code as sourceCode,d.name as sourceName,p.dataVersionId as versionId,security.currency as currency,'SHARES' as volumeUnit
     """;
 
-  public static final String PRICES = " from market_prices p join securities security on security.id=p.security_id join data_sources d on d.id=p.data_source_id join data_versions v on v.id=p.data_version_id and v.status='ACTIVATED' ";
+  String PRICES = " from MarketPriceEntity p join SecurityEntity security on security.id=p.securityId join DataSourceEntity d on d.id=p.dataSourceId join DataVersionEntity v on v.id=p.dataVersionId and v.status='ACTIVATED' ";
 
-  private final UserReadJpaRepository read;
-
-  public UserMarketQueryRepository(UserReadJpaRepository read) {
-    this.read = read;
-  }
-
-  public UserReadSupport.Page<Map<String, Object>> queryPrices(
+  default UserReadSupport.Page<Map<String, Object>> queryPrices(
       UUID securityId, String interval, Instant start, Instant until, int page, int size, String note) {
     var args = new HashMap<String, Object>();
     args.put("id", securityId);
     args.put("interval", interval);
     args.put("start", start);
     args.put("until", until);
-    return read.page(
+    return page(
         "select " + PRICE_FIELDS,
-        PRICES + "where p.security_id=:id and p.is_canonical and p.interval_code=:interval and p.price_timestamp>=:start and p.price_timestamp<:until",
-        "order by p.price_timestamp,p.id",
+        PRICES + "where p.securityId=:id and p.isCanonical and p.intervalCode=:interval and p.priceTimestamp>=:start and p.priceTimestamp<:until",
+        "order by p.priceTimestamp,p.id",
         args,
         page,
         size,
@@ -43,15 +37,15 @@ public class UserMarketQueryRepository {
         "Daily and snapshot series are separate. Amounts use the security currency; volume is shares.");
   }
 
-  public Map<String, Object> findLatestPrice(UUID securityId, String interval) {
-    var rows = read.rows(
+  default Map<String, Object> findLatestPrice(UUID securityId, String interval) {
+    var rows = rows(
         "select " + PRICE_FIELDS + PRICES
-            + "where p.security_id=:id and p.is_canonical and p.interval_code=:interval order by p.price_timestamp desc,p.id desc limit 1",
+            + "where p.securityId=:id and p.isCanonical and p.intervalCode=:interval order by p.priceTimestamp desc,p.id desc limit 1",
         Map.of("id", securityId, "interval", interval));
     return rows.stream().findFirst().orElse(null);
   }
 
-  public List<Map<String, Object>> findOverviewQuotes(String exchange, Instant until) {
+  default List<Map<String, Object>> findOverviewQuotes(String exchange, Instant until) {
     var args = new HashMap<String, Object>();
     args.put("until", until);
     String filter = "";
@@ -59,65 +53,67 @@ public class UserMarketQueryRepository {
       args.put("exchange", exchange);
       filter = " and s.exchange=:exchange";
     }
-    return read.rows(
+    return rows(
         """
-        select s.symbol,s.exchange,s.currency,'SHARES' as "volumeUnit",c.legal_name as "companyName",p.close_price as "close",
-        (p.price_timestamp at time zone 'Asia/Ho_Chi_Minh')::date as "tradingDate",p.price_timestamp as "timestamp",p.volume,
-        d.code as "sourceCode",p.price_basis as "priceBasis",previous.close_price as "previousClose",
-        case when previous.close_price>0 and previous.data_source_id=p.data_source_id and previous.price_basis=p.price_basis and p.price_basis<>'UNKNOWN'
-          then round((p.close_price/previous.close_price-1)*100,8) end as "changePercent"
-        from securities s join companies c on c.id=s.company_id
-        left join lateral (select m.* from market_prices m join data_versions v on v.id=m.data_version_id and v.status='ACTIVATED'
-          where m.security_id=s.id and m.is_canonical and m.interval_code='1d' and m.price_timestamp<:until
-          order by m.price_timestamp desc,m.id desc limit 1) p on true
-        left join data_sources d on d.id=p.data_source_id
-        left join lateral (select m.close_price,m.data_source_id,m.price_basis from market_prices m join data_versions v on v.id=m.data_version_id and v.status='ACTIVATED'
-          where m.security_id=s.id and m.is_canonical and m.interval_code='1d' and m.price_timestamp<p.price_timestamp
-          order by m.price_timestamp desc,m.id desc limit 1) previous on true
-        where s.is_active and c.is_active
+        select s.symbol as symbol,s.exchange as exchange,s.currency as currency,'SHARES' as volumeUnit,c.legalName as companyName,p.closePrice as close,
+        cast(function('timezone','Asia/Ho_Chi_Minh',p.priceTimestamp) as LocalDate) as tradingDate,p.priceTimestamp as timestamp,p.volume as volume,
+        d.code as sourceCode,p.priceBasis as priceBasis,previous.closePrice as previousClose,
+        case when previous.closePrice>0 and previous.dataSourceId=p.dataSourceId and previous.priceBasis=p.priceBasis and p.priceBasis<>'UNKNOWN'
+          then round((p.closePrice/previous.closePrice-1)*100,8) end as changePercent
+        from SecurityEntity s join CompanyEntity c on c.id=s.companyId
+        left join MarketPriceEntity p on p.id=(
+          select m.id from MarketPriceEntity m join DataVersionEntity v on v.id=m.dataVersionId and v.status='ACTIVATED'
+          where m.securityId=s.id and m.isCanonical and m.intervalCode='1d' and m.priceTimestamp<:until
+          order by m.priceTimestamp desc,m.id desc limit 1)
+        left join DataSourceEntity d on d.id=p.dataSourceId
+        left join MarketPriceEntity previous on previous.id=(
+          select m.id from MarketPriceEntity m join DataVersionEntity v on v.id=m.dataVersionId and v.status='ACTIVATED'
+          where m.securityId=s.id and m.isCanonical and m.intervalCode='1d' and m.priceTimestamp<p.priceTimestamp
+          order by m.priceTimestamp desc,m.id desc limit 1)
+        where s.isActive and c.isActive
         """ + filter + " order by s.symbol,s.exchange,s.id limit 501",
         args);
   }
 
-  public List<Map<String, Object>> findOverviewIndices(Instant until) {
-    return read.rows(
+  default List<Map<String, Object>> findOverviewIndices(Instant until) {
+    return rows(
         """
-        select i.code,i.name,i.exchange,i.currency,'POINTS' as "unit",p.close_value as "close",p.price_timestamp as "timestamp",
-        (p.price_timestamp at time zone 'Asia/Ho_Chi_Minh')::date as "tradingDate",d.code as "sourceCode"
-        from market_indices i left join lateral (
-          select p.* from index_prices p join data_versions v on v.id=p.data_version_id and v.status='ACTIVATED'
-          where p.market_index_id=i.id and p.is_canonical and p.interval_code='1d' and p.price_timestamp<:until
-          order by p.price_timestamp desc,p.id desc limit 1) p on true
-        left join data_sources d on d.id=p.data_source_id where i.is_active order by i.code,i.id limit 101
+        select i.code as code,i.name as name,i.exchange as exchange,i.currency as currency,'POINTS' as unit,price.closeValue as close,price.priceTimestamp as timestamp,
+        cast(function('timezone','Asia/Ho_Chi_Minh',price.priceTimestamp) as LocalDate) as tradingDate,d.code as sourceCode
+        from MarketIndexEntity i left join IndexPriceEntity price on price.id=(
+          select p.id from IndexPriceEntity p join DataVersionEntity v on v.id=p.dataVersionId and v.status='ACTIVATED'
+          where p.marketIndexId=i.id and p.isCanonical and p.intervalCode='1d' and p.priceTimestamp<:until
+          order by p.priceTimestamp desc,p.id desc limit 1)
+        left join DataSourceEntity d on d.id=price.dataSourceId where i.isActive order by i.code,i.id limit 101
         """,
         Map.of("until", until));
   }
 
-  public List<Map<String, Object>> findFilterExchanges() {
-    return read.rows(
-        "select s.exchange,count(*) as count " + UserReadJpaRepository.SECURITY_JOIN
-            + " where s.is_active and c.is_active group by s.exchange order by s.exchange",
+  default List<Map<String, Object>> findFilterExchanges() {
+    return rows(
+        "select s.exchange as exchange,count(*) as count " + UserReadOperations.SECURITY_JOIN
+            + " where s.isActive and c.isActive group by s.exchange order by s.exchange",
         Map.of());
   }
 
-  public List<Map<String, Object>> findFilterIndustries() {
-    return read.rows(
-        "select c.industry_name as name,count(distinct c.id) as count " + UserReadJpaRepository.SECURITY_JOIN
-            + " where s.is_active and c.is_active and c.industry_name is not null group by c.industry_name order by c.industry_name",
+  default List<Map<String, Object>> findFilterIndustries() {
+    return rows(
+        "select c.industryName as name,count(distinct c.id) as count " + UserReadOperations.SECURITY_JOIN
+            + " where s.isActive and c.isActive and c.industryName is not null group by c.industryName order by c.industryName",
         Map.of());
   }
 
-  public Map<String, Object> findIndex(String code) {
-    return read.one(
-        "select id,code,name,exchange,currency,is_active as \"active\" from market_indices where code=:code",
+  default Map<String, Object> findIndex(String code) {
+    return one(
+        "select id as id,code as code,name as name,exchange as exchange,currency as currency,isActive as active from MarketIndexEntity where code=:code",
         Map.of("code", code),
         "Market index");
   }
 
-  public UserReadSupport.Page<Map<String, Object>> queryIndices(int page, int size) {
-    return read.page(
-        "select i.id,i.code,i.name,i.exchange,i.currency,i.is_benchmark as \"benchmark\",i.is_active as \"active\"",
-        "from market_indices i where i.is_active",
+  default UserReadSupport.Page<Map<String, Object>> queryIndices(int page, int size) {
+    return page(
+        "select i.id as id,i.code as code,i.name as name,i.exchange as exchange,i.currency as currency,i.isBenchmark as benchmark,i.isActive as active",
+        "from MarketIndexEntity i where i.isActive",
         "order by i.code,i.id",
         Map.of(),
         page,
@@ -126,16 +122,16 @@ public class UserMarketQueryRepository {
         "Stored index catalog; registration alone does not mean price history exists.");
   }
 
-  public UserReadSupport.Page<Map<String, Object>> queryIndexPrices(
+  default UserReadSupport.Page<Map<String, Object>> queryIndexPrices(
       UUID indexId, Instant start, Instant until, int page, int size) {
-    return read.page(
+    return page(
         """
-        select p.id,p.price_timestamp as "timestamp",(p.price_timestamp at time zone 'Asia/Ho_Chi_Minh')::date as "tradingDate",
-        p.open_value as "open",p.high_value as "high",p.low_value as "low",p.close_value as "close",p.volume,p.trading_value as "tradingValue",
-        p.interval_code as "interval",'POINTS' as "unit",d.code as "sourceCode",p.data_version_id as "versionId"
+        select p.id as id,p.priceTimestamp as timestamp,cast(function('timezone','Asia/Ho_Chi_Minh',p.priceTimestamp) as LocalDate) as tradingDate,
+        p.openValue as open,p.highValue as high,p.lowValue as low,p.closeValue as close,p.volume as volume,p.tradingValue as tradingValue,
+        p.intervalCode as interval,'POINTS' as unit,d.code as sourceCode,p.dataVersionId as versionId
         """,
-        "from index_prices p join data_sources d on d.id=p.data_source_id join data_versions v on v.id=p.data_version_id and v.status='ACTIVATED' where p.market_index_id=:id and p.is_canonical and p.interval_code='1d' and p.price_timestamp>=:start and p.price_timestamp<:until",
-        "order by p.price_timestamp,p.id",
+        "from IndexPriceEntity p join DataSourceEntity d on d.id=p.dataSourceId join DataVersionEntity v on v.id=p.dataVersionId and v.status='ACTIVATED' where p.marketIndexId=:id and p.isCanonical and p.intervalCode='1d' and p.priceTimestamp>=:start and p.priceTimestamp<:until",
+        "order by p.priceTimestamp,p.id",
         Map.of("id", indexId, "start", start, "until", until),
         page,
         size,
@@ -144,10 +140,10 @@ public class UserMarketQueryRepository {
         "Index values are points; stored daily bars only. Missing observations are not interpolated.");
   }
 
-  public UserReadSupport.Page<Map<String, Object>> queryMembers(UUID indexId, LocalDate date, int page, int size) {
-    return read.page(
-        "select s.symbol,s.exchange,c.legal_name as \"companyName\",m.effective_from as \"effectiveFrom\",m.effective_to as \"effectiveTo\",m.weight",
-        "from security_index_memberships m join securities s on s.id=m.security_id join companies c on c.id=s.company_id where m.market_index_id=:id and m.effective_from<=:date and (m.effective_to is null or m.effective_to>:date)",
+  default UserReadSupport.Page<Map<String, Object>> queryMembers(UUID indexId, LocalDate date, int page, int size) {
+    return page(
+        "select s.symbol as symbol,s.exchange as exchange,c.legalName as companyName,m.effectiveFrom as effectiveFrom,m.effectiveTo as effectiveTo,m.weight as weight",
+        "from SecurityIndexMembershipEntity m join SecurityEntity s on s.id=m.securityId join CompanyEntity c on c.id=s.companyId where m.marketIndexId=:id and m.effectiveFrom<=:date and (m.effectiveTo is null or m.effectiveTo>:date)",
         "order by s.symbol,s.exchange,m.id",
         Map.of("id", indexId, "date", date),
         page,
@@ -156,10 +152,10 @@ public class UserMarketQueryRepository {
         "Effective interval is [from,to). Stored membership dates do not certify historical index composition or point-in-time availability.");
   }
 
-  public UserReadSupport.Page<Map<String, Object>> queryMacroSeries(int page, int size) {
-    return read.page(
-        "select m.id,m.code,m.name,m.country_code as \"countryCode\",m.frequency,m.unit,m.description,d.code as \"sourceCode\"",
-        "from macro_series m join data_sources d on d.id=m.data_source_id where m.is_active",
+  default UserReadSupport.Page<Map<String, Object>> queryMacroSeries(int page, int size) {
+    return page(
+        "select m.id as id,m.code as code,m.name as name,m.countryCode as countryCode,m.frequency as frequency,m.unit as unit,m.description as description,d.code as sourceCode",
+        "from MacroSeriesEntity m join DataSourceEntity d on d.id=m.dataSourceId where m.isActive",
         "order by m.code,d.code,m.id",
         Map.of(),
         page,
@@ -168,16 +164,16 @@ public class UserMarketQueryRepository {
         "Use series UUID: a series code can exist at several providers.");
   }
 
-  public void verifyMacroSeries(UUID id) {
-    read.one("select id from macro_series where id=:id and is_active", Map.of("id", id), "Macro series");
+  default void verifyMacroSeries(UUID id) {
+    one("select id as id from MacroSeriesEntity where id=:id and isActive", Map.of("id", id), "Macro series");
   }
 
-  public UserReadSupport.Page<Map<String, Object>> queryMacroObservations(
+  default UserReadSupport.Page<Map<String, Object>> queryMacroObservations(
       UUID id, LocalDate start, LocalDate end, int page, int size) {
-    return read.page(
-        "select o.id,m.code,m.unit,m.frequency,m.country_code as \"countryCode\",o.observation_date as \"date\",o.value,o.value_text as \"valueText\",o.updated_at as \"storedAt\",d.code as \"sourceCode\",o.data_version_id as \"versionId\"",
-        "from macro_observations o join macro_series m on m.id=o.macro_series_id join data_sources d on d.id=m.data_source_id join data_versions v on v.id=o.data_version_id and v.status='ACTIVATED' where o.macro_series_id=:id and o.observation_date>=:start and o.observation_date<=:end",
-        "order by o.observation_date,o.id",
+    return page(
+        "select o.id as id,m.code as code,m.unit as unit,m.frequency as frequency,m.countryCode as countryCode,o.observationDate as date,o.value as value,o.valueText as valueText,o.updatedAt as storedAt,d.code as sourceCode,o.dataVersionId as versionId",
+        "from MacroObservationEntity o join MacroSeriesEntity m on m.id=o.macroSeriesId join DataSourceEntity d on d.id=m.dataSourceId join DataVersionEntity v on v.id=o.dataVersionId and v.status='ACTIVATED' where o.macroSeriesId=:id and o.observationDate>=:start and o.observationDate<=:end",
+        "order by o.observationDate,o.id",
         Map.of("id", id, "start", start, "end", end),
         page,
         size,
@@ -185,15 +181,15 @@ public class UserMarketQueryRepository {
         "Observation dates are economic periods, not verified release/vintage dates. Null values remain missing.");
   }
 
-  public UserReadSupport.Page<Map<String, Object>> queryForeign(
+  default UserReadSupport.Page<Map<String, Object>> queryForeign(
       UUID securityId, LocalDate from, LocalDate to, int page, int size) {
-    return read.page(
+    return page(
         """
-        select f.id,f.trading_date as "tradingDate",f.buy_volume as "buyVolume",f.sell_volume as "sellVolume",
-        'SHARES' as "volumeUnit",f.source_observed_at as "sourceObservedAt",f.created_at as "storedAt",d.code as "sourceCode",f.data_version_id as "versionId"
+        select f.id as id,f.tradingDate as tradingDate,f.buyVolume as buyVolume,f.sellVolume as sellVolume,
+        'SHARES' as volumeUnit,f.sourceObservedAt as sourceObservedAt,f.createdAt as storedAt,d.code as sourceCode,f.dataVersionId as versionId
         """,
-        "from security_foreign_observations f join data_sources d on d.id=f.data_source_id join data_versions v on v.id=f.data_version_id and v.status='ACTIVATED' where f.security_id=:security and f.is_canonical and f.trading_date between :from and :to",
-        "order by f.trading_date,f.id",
+        "from SecurityForeignObservationEntity f join DataSourceEntity d on d.id=f.dataSourceId join DataVersionEntity v on v.id=f.dataVersionId and v.status='ACTIVATED' where f.securityId=:security and f.isCanonical and f.tradingDate between :from and :to",
+        "order by f.tradingDate,f.id",
         Map.of("security", securityId, "from", from, "to", to),
         page,
         size,
@@ -201,16 +197,16 @@ public class UserMarketQueryRepository {
         "Activated canonical source observations only. Source volume contract is SHARES. Missing buy/sell volume stays null; absence of a day does not mean zero.");
   }
 
-  public UserReadSupport.Page<Map<String, Object>> queryReference(
+  default UserReadSupport.Page<Map<String, Object>> queryReference(
       UUID securityId, Instant start, Instant until, int page, int size) {
-    return read.page(
+    return page(
         """
-        select r.id,r.observed_at as "observedAt",r.source_effective_at as "sourceEffectiveAt",r.industry_name as "industryName",
-        r.outstanding_shares as "outstandingShares",r.current_venue_listing_date as "currentVenueListingDate",r.delisted_date as "delistedDate",
-        r.listing_status as "listingStatus",d.code as "sourceCode",r.data_version_id as "versionId"
+        select r.id as id,r.observedAt as observedAt,r.sourceEffectiveAt as sourceEffectiveAt,r.industryName as industryName,
+        r.outstandingShares as outstandingShares,r.currentVenueListingDate as currentVenueListingDate,r.delistedDate as delistedDate,
+        r.listingStatus as listingStatus,d.code as sourceCode,r.dataVersionId as versionId
         """,
-        "from security_reference_observations r join data_sources d on d.id=r.data_source_id join data_versions v on v.id=r.data_version_id and v.status='ACTIVATED' where r.security_id=:security and r.observed_at>=:start and r.observed_at<:until",
-        "order by r.observed_at desc,r.id",
+        "from SecurityReferenceObservationEntity r join DataSourceEntity d on d.id=r.dataSourceId join DataVersionEntity v on v.id=r.dataVersionId and v.status='ACTIVATED' where r.securityId=:security and r.observedAt>=:start and r.observedAt<:until",
+        "order by r.observedAt desc,r.id",
         Map.of("security", securityId, "start", start, "until", until),
         page,
         size,
@@ -218,13 +214,13 @@ public class UserMarketQueryRepository {
         "Observed reference snapshots, not reconstructed historical master data. Filter uses observedAt in Asia/Ho_Chi_Minh. Current venue listing date is not necessarily the original listing date.");
   }
 
-  public Map<String, Object> findPriceLineage(long id, UUID securityId) {
-    return read.one(
+  default Map<String, Object> findPriceLineage(long id, UUID securityId) {
+    return one(
         "select " + PRICE_FIELDS + """
-        ,v.status as "versionStatus",v.activated_at as "activatedAt",r.fetched_at as "sourceFetchedAt",r.source_url as "sourceUrl"
+        ,v.status as versionStatus,v.activatedAt as activatedAt,r.fetchedAt as sourceFetchedAt,r.sourceUrl as sourceUrl
         """ + PRICES + """
-        left join raw_payloads r on r.id=p.raw_payload_id
-        where p.id=:id and p.security_id=:security and p.is_canonical and p.interval_code in ('1d','snapshot')
+        left join RawPayloadEntity r on r.id=p.rawPayloadId
+        where p.id=:id and p.securityId=:security and p.isCanonical and p.intervalCode in ('1d','snapshot')
         """,
         Map.of("id", id, "security", securityId),
         "Published price");

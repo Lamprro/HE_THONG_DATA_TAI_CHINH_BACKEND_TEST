@@ -1,3 +1,9 @@
+# 12/12/2026 — Truy vấn User qua Spring Data JPA
+
+Bốn repository tài chính, thị trường, tin tức và chứng khoán kế thừa JpaRepository theo khóa của entity. UserReadOperations dùng chung phần phân trang và ánh xạ kết quả. Truy vấn động dùng Hibernate HQL trên entity, bao gồm truy vấn chỉ số mới nhất và hàm JSON của PostgreSQL. Ba entity chỉ đọc ánh xạ bảng hiện hữu. Không cần migration.
+
+Đã chạy 27 bài User*Tests đạt, gồm 15 ca trên schema PostgreSQL cô lập với Spring tự đăng ký bốn repository. Chưa đo hiệu năng production. Các phần ngoài User như Admin và NativeQueries vẫn có SQL riêng.
+
 # 12/12/2026 — Giảm lượt đọc giá trên trang User
 
 Lịch sử giá cổ phiếu và chỉ số vẫn trả tổng chính xác. Repository đọc thêm một dòng để nhận diện trang cuối và chỉ chạy COUNT khi kết quả chưa đủ để suy ra tổng. Các trang rỗng sau trang đầu vẫn đếm để giữ đúng hợp đồng phân trang.

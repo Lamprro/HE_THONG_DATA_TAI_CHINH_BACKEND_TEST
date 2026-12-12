@@ -21,6 +21,9 @@ public class MacroObservationEntity {
     @Column(name = "observation_date")
     private LocalDate observationDate;
     private BigDecimal value;
+
+    @Column(name = "value_text", insertable = false, updatable = false)
+    private String valueText;
     @Column(name = "raw_payload_id")
     private UUID rawPayloadId;
     @Column(name = "data_version_id")

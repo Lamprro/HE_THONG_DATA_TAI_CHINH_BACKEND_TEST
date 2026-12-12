@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.repository.jpa.user.UserFinancialQueryRepository;
 import com.hethongdata.taichinh.repository.jpa.user.UserMarketQueryRepository;
 import com.hethongdata.taichinh.repository.jpa.user.UserNewsQueryRepository;
-import com.hethongdata.taichinh.repository.jpa.user.UserReadJpaRepository;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.orm.jpa.JpaTransactionManager;
 import com.hethongdata.taichinh.repository.jpa.user.UserSecurityQueryRepository;
 import java.nio.file.*;
 import java.util.*;
@@ -18,8 +20,25 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 @EnabledIfEnvironmentVariable(named="DATA_ENRICHMENT_TEST_DB",matches="1")
 class UserApiIsolatedIntegrationTests {
   static final String SCHEMA="user_api_test_"+UUID.randomUUID().toString().replace("-","");
-  static org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean factory;
-  static jakarta.persistence.EntityManager entities;
+
+  @EnableJpaRepositories(basePackageClasses = UserSecurityQueryRepository.class)
+  static class UserRepositories {
+    @org.springframework.context.annotation.Bean
+    org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean entityManagerFactory() {
+      var factory = new org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean();
+      factory.setDataSource(db.getDataSource());
+      factory.setPackagesToScan("com.hethongdata.taichinh.entity");
+      factory.setJpaVendorAdapter(new org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter());
+      return factory;
+    }
+
+    @org.springframework.context.annotation.Bean
+    JpaTransactionManager transactionManager(jakarta.persistence.EntityManagerFactory factory) {
+      return new JpaTransactionManager(factory);
+    }
+  }
+
+  static AnnotationConfigApplicationContext context;
   static JdbcTemplate admin,db;static UserReadSupport read;static UserSecurityService securities;static UserFinancialService financial;static UserMarketService market;
   static final UUID COMPANY=UUID.randomUUID(),SECURITY=UUID.randomUUID(),VERSION=UUID.randomUUID(),REJECTED=UUID.randomUUID();
   static final UUID INDEX=UUID.randomUUID(),MACRO=UUID.randomUUID();
@@ -57,15 +76,23 @@ class UserApiIsolatedIntegrationTests {
     db.update("insert into raw_payloads(id,ingestion_run_id,data_source_id,entity_type,checksum_sha256,fetched_at,created_at) values (?,?,1,'NEWS_DATA',repeat('a',64),now(),now())",RAW,NEWS_RUN);
     db.update("insert into news_articles(id,data_source_id,raw_payload_id,title,canonical_url,dedup_status,is_deleted_source,published_at,crawled_at) values (?,1,?,'Fixture link-only article','https://example.org/article','UNIQUE',false,null,'2026-10-01T00:00:00Z'),(?,1,null,'Hidden unpublished article','https://example.org/hidden','UNIQUE',false,'2026-10-01',now())",ARTICLE,RAW,HIDDEN_ARTICLE);
     db.update("insert into news_article_companies(id,news_article_id,company_id,security_id,match_method,match_evidence) values (?,?,?,?,'RULE','{\"kind\":\"source_job\"}'::jsonb)",UUID.randomUUID(),ARTICLE,COMPANY,SECURITY);
-    factory = new org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean();
-    factory.setDataSource(db.getDataSource());
-    factory.setPackagesToScan("com.hethongdata.taichinh.entity.master");
-    factory.setJpaVendorAdapter(new org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter());
-    factory.afterPropertiesSet();
-    entities = factory.getObject().createEntityManager();
-    var readRepo=new UserReadJpaRepository(entities);read=new UserReadSupport(readRepo,JSON);financial=new UserFinancialService(new UserFinancialQueryRepository(readRepo),read);market=new UserMarketService(new UserMarketQueryRepository(readRepo),read);securities=new UserSecurityService(new UserSecurityQueryRepository(readRepo),read,market,financial,null);
+    context = new AnnotationConfigApplicationContext(UserRepositories.class);
+    var securitiesRepo = context.getBean(UserSecurityQueryRepository.class);
+    read = new UserReadSupport(securitiesRepo, JSON);
+    financial = new UserFinancialService(context.getBean(UserFinancialQueryRepository.class), read);
+    market = new UserMarketService(context.getBean(UserMarketQueryRepository.class), read);
+    securities = new UserSecurityService(securitiesRepo, read, market, financial, null);
   }
-  @AfterAll static void cleanup() {if (entities != null) entities.close(); if (factory != null) factory.destroy(); if(admin!=null&&SCHEMA.matches("user_api_test_[a-f0-9]{32}"))admin.execute("drop schema "+SCHEMA+" cascade");}
+  @AfterAll static void cleanup() {if (context != null) context.close(); if(admin!=null&&SCHEMA.matches("user_api_test_[a-f0-9]{32}"))admin.execute("drop schema "+SCHEMA+" cascade");}
+  @Test void userRepositoriesUseMappedEntities() {
+    var repo = context.getBean(UserSecurityQueryRepository.class);
+    assertThat(repo.existsById(SECURITY)).isTrue();
+    assertThat(repo.findCompanyRow(COMPANY)).containsKeys("website", "companyCode", "legalName");
+    assertThat(context.getBean(UserFinancialQueryRepository.class).existsById(REPORT)).isTrue();
+    assertThat(context.getBean(UserMarketQueryRepository.class).existsById(1L)).isTrue();
+    assertThat(context.getBean(UserNewsQueryRepository.class).existsById(ARTICLE)).isTrue();
+  }
+
   @Test void masterSearchAndDecimalEncodingArePublicProjections() throws Exception {
     var page=securities.securities("zztest",null,true,0,1);assertThat(page.total()).isEqualTo(1);assertThat(page.hasNext()).isFalse();
     assertThat(page.items().getFirst().get("sharesOutstanding")).isInstanceOf(String.class);
@@ -171,7 +198,7 @@ class UserApiIsolatedIntegrationTests {
     assertThatThrownBy(()->service.metrics("ZZTEST","HOSE",null,"BAD",null,null,null,0,25)).isInstanceOf(IllegalArgumentException.class);
   }
   @Test void newsKeepsUrlOnlySourcesAndRejectsUnpublishedOrWrongDateArticles() {
-    var readRepo=new UserReadJpaRepository(entities);var newsRepo=new UserNewsQueryRepository(readRepo);
+    var newsRepo = context.getBean(UserNewsQueryRepository.class);
     var service=new UserNewsService(newsRepo,read,null,null);
     var all=service.news("ZZTEST","HOSE",null,null,null,0,25);assertThat(all.items()).hasSize(1);
     assertThat(all.items().getFirst().get("hasContent")).isEqualTo(false);assertThat(all.items().getFirst().get("url")).isEqualTo("https://example.org/article");
@@ -195,7 +222,7 @@ class UserApiIsolatedIntegrationTests {
     var provider=service.screen(null,"HOSE",null,"ZZMETRIC","PROVIDER",date,"1","2","METRIC_DESC",0,25);
     assertThat(provider.items()).hasSize(1);assertThat(provider.items().getFirst().get("asOfDate")).isEqualTo("2026-01-01");
     assertThat(provider.items().getFirst().get("derived")).isEqualTo(false);
-    assertThat(provider.items().toString()).doesNotContain("999");
+    assertThat(new java.math.BigDecimal(provider.items().getFirst().get("value").toString())).isEqualByComparingTo("1.25");
     var comparison=service.compare("ZZTEST","HOSE","ZZMETRIC,UNKNOWN","DERIVED",date).data();
     assertThat(comparison.get("securities").toString()).contains("2026-02-01","AVAILABLE");assertThat(comparison.get("unknownCodes")).isEqualTo(List.of("UNKNOWN"));
     UUID tie=UUID.randomUUID();db.update("insert into financial_metrics(id,company_id,security_id,metric_definition_id,as_of_date,value,data_version_id,is_derived,is_canonical,quality_status) values (?,?,?,1,'2026-01-01',8,?,false,true,'VALID')",tie,COMPANY,SECURITY,VERSION);

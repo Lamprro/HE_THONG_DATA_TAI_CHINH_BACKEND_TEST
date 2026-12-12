@@ -41,7 +41,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    SecurityFilterChain apiSecurity(HttpSecurity http, ObjectMapper json, JwtService tokens,
+        SecurityFilterChain apiSecurity(HttpSecurity http, ObjectMapper json, JwtService tokens,
             @Qualifier("apiCors") CorsConfigurationSource cors) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         var api = paths.matcher("/api/**");

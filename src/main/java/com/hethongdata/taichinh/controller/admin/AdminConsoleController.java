@@ -6,8 +6,6 @@ import com.hethongdata.taichinh.service.llm.NewsLlmService;
 import java.util.*;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -28,14 +26,6 @@ public class AdminConsoleController {
     this.commands = commands;
     this.runtime = runtime;
     this.news = news;
-  }
-
-  @GetMapping("/session")
-  public Session session(Authentication authentication) {
-    String email = authentication.getPrincipal() instanceof Jwt principal
-        ? principal.getClaimAsString("email") : null;
-    return new Session(authentication.isAuthenticated(), authentication.getName(), email,
-        authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).sorted().toList());
   }
 
   @GetMapping("/runtime")

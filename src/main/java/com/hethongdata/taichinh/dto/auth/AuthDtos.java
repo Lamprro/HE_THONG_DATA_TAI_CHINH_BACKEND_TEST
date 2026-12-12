@@ -22,7 +22,7 @@ public final class AuthDtos {
         @Override public String toString() { return "RegisterRequest[redacted]"; }
     }
 
-    public record LoginResponse(String accessToken, String tokenType, Instant expiresAt) {
+    public record LoginResponse(String accessToken, String tokenType, Instant expiresAt, CurrentUserResponse user) {
         @Override public String toString() { return "LoginResponse[redacted]"; }
     }
 

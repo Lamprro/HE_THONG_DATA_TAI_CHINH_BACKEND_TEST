@@ -45,9 +45,8 @@ public class AuthController {
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         try {
             var authentication = accounts.authenticate(request.username().trim(), request.password());
-            var token = tokens.issue(authentication, accounts.authenticatedEmail(authentication));
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(new LoginResponse(token.getTokenValue(), "Bearer", token.getExpiresAt()));
+                    .body(issueLogin(authentication));
         } catch (BadCredentialsException | DisabledException denied) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid username or password");
         }
@@ -56,18 +55,26 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<LoginResponse> register(@Valid @RequestBody RegisterRequest request) {
         var authentication = accounts.registerUser(request.username(), request.password(), request.email());
-        var token = tokens.issue(authentication, accounts.authenticatedEmail(authentication));
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(new LoginResponse(token.getTokenValue(), "Bearer", token.getExpiresAt()));
+                .body(issueLogin(authentication));
+    }
+
+    private LoginResponse issueLogin(Authentication authentication) {
+        String email = accounts.authenticatedEmail(authentication);
+        var token = tokens.issue(authentication, email);
+        return new LoginResponse(token.getTokenValue(), "Bearer", token.getExpiresAt(), profile(authentication, email));
     }
 
     @GetMapping("/me")
     public ResponseEntity<CurrentUserResponse> me(Authentication authentication) {
         String email = authentication.getPrincipal() instanceof Jwt principal
                 ? principal.getClaimAsString("email") : null;
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(profile(authentication, email));
+    }
+
+    private static CurrentUserResponse profile(Authentication authentication, String email) {
         var authorities = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority).sorted().toList();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new CurrentUserResponse(authentication.isAuthenticated(), authentication.getName(), email, authorities));
+        return new CurrentUserResponse(authentication.isAuthenticated(), authentication.getName(), email, authorities);
     }
 }

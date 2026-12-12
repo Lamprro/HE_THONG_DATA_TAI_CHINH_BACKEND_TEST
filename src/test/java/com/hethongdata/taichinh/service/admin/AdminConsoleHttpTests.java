@@ -118,14 +118,9 @@ class AdminConsoleHttpTests {
     }
 
     @Test
-    void sessionRuntimeAndDocumentationUseSecurityAndTypedContracts() throws Exception {
-        var session = "/api/admin/console/session";
+    void runtimeAndDocumentationUseSecurityAndTypedContracts() throws Exception {
         var runtime = "/api/admin/console/runtime";
-        mvc.perform(get(session).header("Authorization", OPERATOR))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.principal").value("operator"))
-                .andExpect(jsonPath("$.email").value("operator@example.test"))
-                .andExpect(jsonPath("$.authorities[0]").value("ROLE_ADMIN"));
-        mvc.perform(get(session).header("Authorization", "Bearer " + TestJwt.accessToken("auditor", "AUDITOR")))
+        mvc.perform(get(runtime).header("Authorization", "Bearer " + TestJwt.accessToken("auditor", "AUDITOR")))
                 .andExpect(status().isForbidden());
 
         when(reads.databaseUp()).thenReturn(true);
@@ -141,7 +136,7 @@ class AdminConsoleHttpTests {
         mvc.perform(get(docs)).andExpect(status().isUnauthorized());
         mvc.perform(get(docs).header("Authorization", OPERATOR)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.securitySchemes.adminBearer.scheme").value("bearer"))
-                .andExpect(jsonPath("$.paths['" + session + "'].get.responses.200").exists())
+                .andExpect(jsonPath("$.paths['" + runtime + "'].get.responses.200").exists())
                 .andExpect(jsonPath("$.paths['/api/admin/console/catalog']").doesNotExist());
     }
 
@@ -254,7 +249,7 @@ class AdminConsoleHttpTests {
             return null;
         }).when(values).set(any(String.class), any(String.class), any(java.time.Duration.class));
 
-        var route = "/api/admin/console/session";
+        var route = "/api/admin/console/runtime";
         var logout = "/api/auth/logout";
         var first = json.readTree(login("operator", "correct-password").andReturn().getResponse().getContentAsString());
         var bearer = "Bearer " + first.path("accessToken").asText();
@@ -282,7 +277,7 @@ class AdminConsoleHttpTests {
     @Test
     void authenticationFailsClosedWhenRevocationStorageIsUnavailable() throws Exception {
         when(redis.hasKey(any(String.class))).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("fixture unavailable"));
-        mvc.perform(get("/api/admin/console/session").header("Authorization", OPERATOR))
+        mvc.perform(get("/api/admin/console/runtime").header("Authorization", OPERATOR))
                 .andExpect(status().isServiceUnavailable());
     }
 
@@ -292,13 +287,17 @@ class AdminConsoleHttpTests {
         fixture("viewer", "USER", "ACTIVE");
         fixture("locked", "ADMIN", "LOCKED");
 
-        var route = "/api/admin/console/session";
+        var route = "/api/admin/console/runtime";
         var access = login("operator", "correct-password")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.user.authenticated").value(true))
+                .andExpect(jsonPath("$.user.username").value("operator"))
+                .andExpect(jsonPath("$.user.email").value("operator@example.test"))
+                .andExpect(jsonPath("$.user.authorities[0]").value("ROLE_ADMIN"))
                 .andReturn().getResponse();
         var jwt = json.readTree(access.getContentAsString()).path("accessToken").asText();
-        mvc.perform(get(route).header("Authorization", "Bearer " + jwt)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.principal").value("operator"))
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + jwt)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("operator"))
                 .andExpect(jsonPath("$.email").value("operator@example.test"))
                 .andExpect(jsonPath("$.authorities[0]").value("ROLE_ADMIN"));
         mvc.perform(get(route).header("Authorization", "Bearer old-configured-admin-bearer-token"))
@@ -310,7 +309,8 @@ class AdminConsoleHttpTests {
         when(accounts.findTop2ByUsername("operator")).thenReturn(List.of(duplicate, duplicate));
         login("operator", "correct-password").andExpect(status().isUnauthorized());
 
-        var viewer = login("viewer", "correct-password").andExpect(status().isOk()).andReturn().getResponse();
+        var viewer = login("viewer", "correct-password").andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.authorities[0]").value("ROLE_USER")).andReturn().getResponse();
         var viewerToken = json.readTree(viewer.getContentAsString()).path("accessToken").asText();
         mvc.perform(get(route).header("Authorization", "Bearer " + viewerToken)).andExpect(status().isForbidden());
     }

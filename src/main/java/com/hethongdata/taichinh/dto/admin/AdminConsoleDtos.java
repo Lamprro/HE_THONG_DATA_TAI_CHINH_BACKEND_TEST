@@ -20,8 +20,6 @@ public final class AdminConsoleDtos {
             String ruleCode, String severity, String handlingStatus, String resultStatus,
             String intervalCode, UUID ingestionRunId) {}
 
-    public record Session(boolean authenticated, String principal, String email, List<String> authorities) {}
-
     public record RuntimeStatus(String database, Map<String, SchedulerStatus> schedulers, String timezone,
             WorkerStatus adminWorkers) {}
 

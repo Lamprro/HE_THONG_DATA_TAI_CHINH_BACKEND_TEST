@@ -1,3 +1,9 @@
+# 12/12/2026 — Tinh gọn đăng nhập
+
+POST /api/auth/login và /register trả thêm user theo định dạng của GET /api/auth/me. Đã bỏ GET /api/admin/console/session và DTO trùng. Giữ kiểm tra JWT, quyền ADMIN và thu hồi token qua Redis. Triển khai FE 17e35d4 trước Java để FE cũ không gọi endpoint đã gỡ. FE mới dùng /me khi khôi phục phiên User hoặc nhận phản hồi chỉ có token từ backend cũ.
+
+Maven đạt 299 bài, bỏ qua 134. FE Admin 18 và User 21 bài đạt, cả hai build được. Chrome Admin với API giả lập kiểm tra từ chối tài khoản User, đăng nhập Admin không gọi /me, đăng xuất. Chưa xác nhận production.
+
 # 12/12/2026 — Ngôn ngữ thông báo API
 
 Java dùng tiếng Anh cho thông báo hệ thống mới và cố định locale khi kiểm tra đầu vào. ApiError giữ category, message, runId, upstreamStatus và thêm code, field. Lỗi trường có mã MISSING_PARAMETER, INVALID_PARAMETER hoặc INVALID_FIELD. Các lỗi còn lại mặc định dùng category làm code. Đã đồng bộ OpenAPI và snapshot. FE Admin và User dùng apps/shared/apiMessages.ts để hiển thị tiếng Việt. Lịch sử Admin giữ chẩn đoán chưa có bản dịch. Không sửa DB cũ, nội dung nguồn, tên công ty hay prompt.

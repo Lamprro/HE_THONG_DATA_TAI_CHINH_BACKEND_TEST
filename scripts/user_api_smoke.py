@@ -118,7 +118,7 @@ def main():
             ('/api/v1/market/screener?metric=DOES_NOT_EXIST', 404),
             ('/api/v1/securities/compare?symbols=FPT&codes=', 400),
             (security + '/foreign-trades?from=2026-02-01&to=2026-01-01', 400),
-            ('/api/admin/console/session', (403, 503))]:
+            ('/api/admin/console/runtime', (403, 503))]:
             call(path, expected)
         call(security + '/overview', 405, 'POST')
         visited = [urlsplit(row['path']).path for row in evidence if row['method'] == 'GET' and row['http'] == 200]

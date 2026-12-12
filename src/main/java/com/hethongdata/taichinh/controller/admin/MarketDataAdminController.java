@@ -65,5 +65,5 @@ public class MarketDataAdminController {
     }
 
     private static int safePage(int page) { return Math.max(0, page); }
-    private static int safeSize(int size) { return Math.max(1, Math.min(size, 100)); }
+    private static int safeSize(int size) { return Math.max(1, Math.min(size, 500)); }
 }

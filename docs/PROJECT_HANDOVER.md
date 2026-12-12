@@ -1,3 +1,9 @@
+# 12/12/2026 — Một yêu cầu cho mỗi trang Admin
+
+Admin gửi nguyên page và size cho tra cứu, lịch sử và bảng thị trường. Trang 1 tương ứng page=0. API console đã nhận 500 dòng. Bốn API đọc thị trường tăng giới hạn từ 100 lên 500 để tránh mất dòng khi chuyển trang. Cần đưa Java lên trước hoặc cùng FE.
+
+AdminDataRoutesTests đạt với service giả lập. FE build, 15 unit test và kiểm thử Chrome với API giả lập đạt. Với 501 dòng, mỗi trang chỉ gọi một lần, SSE đọc lại một dòng. Chưa đo trên production.
+
 # 12/12/2026 — Khai báo truy vấn User bằng @Query
 
 Bốn interface JpaRepository của User khai báo 46 phương thức bằng @Query trên entity. Service kiểm tra và truyền tham số, chọn cách sắp xếp và phân trang. Đã bỏ UserReadOperations và UserReadOperationsImpl. Lịch sử giá dùng Slice và chỉ đếm khi cần xác định tổng. Không đổi schema.

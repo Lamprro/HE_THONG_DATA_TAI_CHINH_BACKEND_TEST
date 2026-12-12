@@ -188,10 +188,8 @@ class AdminConsoleHttpTests {
         var job = UUID.randomUUID();
         var now = Instant.parse("2026-11-21T10:00:00Z");
         var input = JsonNodeFactory.instance.objectNode().put("jobId",job.toString());
-        var command = CommandResponse.builder()
-                .id(id).idempotencyKey(key).action("RUN_JOB").resourceKey("job:" + job)
-                .reason("Keep contract").principal("operator").status("QUEUED")
-                .requestJson(input).createdAt(now).build();
+        var command = new CommandResponse(id, key, "RUN_JOB", "job:" + job, "Keep contract", "operator",
+                "QUEUED", input, null, null, null, null, now, null, null, null);
         when(commands.submit(any(CommandRequest.class))).thenReturn(command);
         when(commands.find(id)).thenReturn(command);
         mvc.perform(post(base + "/commands").header("Authorization", OPERATOR).contentType(MediaType.APPLICATION_JSON)

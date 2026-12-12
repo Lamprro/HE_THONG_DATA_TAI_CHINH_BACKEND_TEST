@@ -2,10 +2,12 @@ package com.hethongdata.taichinh.dto.admin;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.hethongdata.taichinh.entity.admin.AdminCommandEntity;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 public final class AdminConsoleDtos {
     private AdminConsoleDtos() {}
@@ -30,7 +32,6 @@ public final class AdminConsoleDtos {
 
     public record CommandRequest(UUID idempotencyKey, String action, String reason, JsonNode input) {}
 
-    @lombok.Builder
     public record CommandResponse(UUID id,
             @JsonProperty("idempotency_key") UUID idempotencyKey,
             String action, @JsonProperty("resource_key") String resourceKey,
@@ -43,7 +44,16 @@ public final class AdminConsoleDtos {
             @JsonProperty("created_at") Instant createdAt,
             @JsonProperty("started_at") Instant startedAt,
             @JsonProperty("finished_at") Instant finishedAt,
-            @JsonProperty("acknowledgement_note") String acknowledgementNote) {}
+            @JsonProperty("acknowledgement_note") String acknowledgementNote) {
+        public static CommandResponse from(AdminCommandEntity row, Function<String, JsonNode> decode) {
+            return new CommandResponse(
+                    row.getId(), row.getIdempotencyKey(), row.getAction(), row.getResourceKey(),
+                    row.getReason(), row.getPrincipal(), row.getStatus(),
+                    decode.apply(row.getRequestJson()), decode.apply(row.getResultJson()),
+                    decode.apply(row.getProgressJson()), row.getParentCommandId(), row.getErrorMessage(),
+                    row.getCreatedAt(), row.getStartedAt(), row.getFinishedAt(), row.getAcknowledgementNote());
+        }
+    }
 
     public record HistoryPage<T>(List<T> content, long totalElements) {}
 

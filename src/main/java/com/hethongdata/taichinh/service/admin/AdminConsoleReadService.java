@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.admin;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
@@ -476,6 +477,12 @@ public class AdminConsoleReadService {
   public static boolean sensitive(String key) {
     return key.toLowerCase(Locale.ROOT).matches(".*(token|secret|password|authorization|cookie|credential|api.?key|private.?key).*" );
   }
+  static JsonNode safe(ObjectMapper json, String text) {
+    if (text == null) return null;
+    try { return safe(json.readTree(text)); }
+    catch (JsonProcessingException e) { return TextNode.valueOf("Invalid stored JSON"); }
+  }
+
   public static JsonNode safe(JsonNode value) {
     if (value.isObject()) {
       ObjectNode out = JsonNodeFactory.instance.objectNode();

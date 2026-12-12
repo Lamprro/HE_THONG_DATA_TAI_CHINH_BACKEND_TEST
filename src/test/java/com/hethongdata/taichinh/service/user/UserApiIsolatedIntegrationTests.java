@@ -187,6 +187,23 @@ class UserApiIsolatedIntegrationTests {
     assertThat(detail.get("items").toString()).contains("9007199254740993","unit=VND");
     assertThatThrownBy(()->service.statement("ZZTEST","HOSE",OLD_REPORT)).hasMessageContaining("404");
   }
+  @Test void optionalFiltersAndPageCountsUseTheSameCriteria() {
+    var first = financial.metrics("ZZTEST", "HOSE", null, null, null, null, null, 0, 1);
+    assertThat(first.total()).isEqualTo(2);
+    assertThat(first.hasNext()).isTrue();
+    var filtered = financial.metrics("ZZTEST", "HOSE", "ZZMETRIC,OTHER", "PROVIDER", null, null, null, 0, 1);
+    assertThat(filtered.total()).isEqualTo(1);
+    assertThat(filtered.hasNext()).isFalse();
+    var reports = financial.statements("ZZTEST", "HOSE", null, null, null, null, 0, 1);
+    assertThat(reports.total()).isEqualTo(1);
+    var news = new UserNewsService(context.getBean(UserNewsQueryRepository.class), read, null, null);
+    assertThat(news.news(null, null, null, null, null, 0, 1).total()).isEqualTo(1);
+    assertThat(news.news("ZZTEST", "HOSE", "Fixture", null, null, 0, 1).total()).isEqualTo(1);
+    var screen = financial.screen("ZZTEST", null, null, "ZZMETRIC", "PROVIDER",
+        java.time.LocalDate.parse("2026-03-01"), "1", "2", "METRIC_ASC", 0, 1);
+    assertThat(screen.total()).isEqualTo(1);
+  }
+
   @Test void canonicalMetricsRetainOriginAndNeverPublishRejectedValues() {
     var service=financial;
     assertThat(service.definitions(0,25).items()).hasSize(1);

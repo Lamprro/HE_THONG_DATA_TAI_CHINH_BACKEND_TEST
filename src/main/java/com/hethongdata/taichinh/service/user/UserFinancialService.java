@@ -38,12 +38,14 @@ public class UserFinancialService {
     var range = window(from, to, 10, 30);
     String statement = option(type, Set.of("BALANCE_SHEET", "INCOME_STATEMENT", "CASH_FLOW"));
     String cycle = period(period);
-    return queryRepo.queryStatements(company, statement, cycle, range.from(), range.to(), page, size, NOTE);
+    return publicPage(queryRepo.queryStatements(company, statement, cycle, range.from(), range.to(), pageRequest(page, size, 100)),
+        NOTE,
+        "Period filters use period end, not publication date. Financial reports belong to the company, shared by its listings.");
   }
 
   public Data<Map<String,Object>> statement(String symbol,String exchange,UUID id) {
     var report = new LinkedHashMap<>(publishedReport(symbol, exchange, id));
-    var items = queryRepo.findStatementItems(id);
+    var items = publicRows(queryRepo.findStatementItems(id));
     if (items.size() > 2000) {
       throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "Statement exceeds 2000 display items");
     }
@@ -52,11 +54,12 @@ public class UserFinancialService {
   }
 
   public Map<String,Object> publishedReport(String symbol,String exchange,UUID id) {
-    return queryRepo.findPublishedReport(companyId(symbol, exchange), id);
+    return requiredRow(queryRepo.findPublishedReport(companyId(symbol, exchange), id), "Published statement");
   }
 
   public Page<Map<String,Object>> definitions(int page,int size) {
-    return queryRepo.queryDefinitions(page, size);
+    return publicPage(queryRepo.queryDefinitions(pageRequest(page, size, 100)),
+        "Definitions do not guarantee that every metric has data for a security or period.");
   }
 
   public Page<Map<String,Object>> metrics(String symbol,String exchange,String codes,String origin,String period,LocalDate from,LocalDate to,int page,int size) {
@@ -70,7 +73,9 @@ public class UserFinancialService {
     String selected = option(origin, Set.of("PROVIDER", "DERIVED"));
     Boolean derived = selected != null ? "DERIVED".equals(selected) : null;
     String cycle = period(period);
-    return queryRepo.queryMetrics(company, values, derived, cycle, range.from(), range.to(), page, size);
+    return publicPage(queryRepo.queryMetrics(company, values == null, values == null ? List.of() : values, derived, cycle, range.from(), range.to(), pageRequest(page, size, 100)),
+        "Only canonical VALID/WARNING stored metrics. Provider observations and Java-derived calculations remain distinguishable.",
+        "asOfDate is the stored metric date, not a verified public availability timestamp. No computation or model execution occurs on reads.");
   }
 
   // ---- statement item catalog and period matrix ----
@@ -81,7 +86,8 @@ public class UserFinancialService {
   }
 
   public Page<Map<String,Object>> items(String symbol,String exchange,String type,int page,int size) {
-    return queryRepo.queryItems(companyId(symbol, exchange), type(type), page, size);
+    return publicPage(queryRepo.queryItems(companyId(symbol, exchange), type(type), pageRequest(page, size, 100)),
+        "Item codes come from published reports for this company/type. Names and units can differ across periods.");
   }
 
   public Data<Map<String,Object>> matrix(String symbol,String exchange,String type,String period,String scope,String codes,LocalDate from,LocalDate to,int limit) {
@@ -95,7 +101,7 @@ public class UserFinancialService {
     if (cycle == null) throw new IllegalArgumentException("period required");
     String requestedScope = option(scope, Set.of("CONSOLIDATED", "SEPARATE", "UNKNOWN"));
 
-    var periods = new ArrayList<>(queryRepo.findMatrixPeriods(company, statementType, cycle, requestedScope, range.from(), range.to(), limit));
+    var periods = new ArrayList<>(publicRows(queryRepo.findMatrixPeriods(company, statementType, cycle, requestedScope, range.from(), range.to(), limit + 1)));
     boolean earlier = periods.size() > limit;
     if (earlier) periods.removeLast();
     Collections.reverse(periods);
@@ -104,7 +110,7 @@ public class UserFinancialService {
     var found = new HashSet<String>();
     if (!periods.isEmpty()) {
       var periodIds = periods.stream().map(p -> UUID.fromString(p.get("id").toString())).toList();
-      var rows = queryRepo.findMatrixSeriesRows(company, statementType, cycle, requestedScope, range.from(), range.to(), periodIds, selected);
+      var rows = publicRows(queryRepo.findMatrixSeriesRows(company, statementType, cycle, requestedScope, range.from(), range.to(), periodIds, selected));
       for (var row : rows) {
         List<Object> key = Arrays.asList(row.get("code"), row.get("scope"), row.get("basis"), row.get("currency"), row.get("unit"), row.get("unitScale"));
         var line = series.computeIfAbsent(key, k -> {
@@ -138,7 +144,7 @@ public class UserFinancialService {
 
   // ---- periods and lineage ----
   public Data<List<Map<String,Object>>> periods(String symbol,String exchange) {
-    var rows = queryRepo.findReportingPeriods(companyId(symbol, exchange));
+    var rows = publicRows(queryRepo.findReportingPeriods(companyId(symbol, exchange)));
     if (rows.size() > 500) {
       throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "More than 500 reporting periods; use paginated statements");
     }
@@ -147,7 +153,7 @@ public class UserFinancialService {
 
   public Data<Map<String,Object>> lineage(String symbol,String exchange,UUID report) {
     publishedReport(symbol, exchange, report); // Same visibility/ownership gate, without loading report items.
-    var result = queryRepo.findStatementLineage(report);
+    var result = requiredRow(queryRepo.findStatementLineage(report), "Statement source");
     result.put("sourceUrl", publicSourceUrl(result.get("sourceUrl")));
     return data(result, "Public lineage projection only; raw bodies, headers and ingestion parameters are omitted. Source links with credentials, queries or fragments are not exposed.");
   }
@@ -155,7 +161,7 @@ public class UserFinancialService {
   /** Sources for the exact metric observation selected in the UI, never a latest-row substitute. */
   public Data<Map<String,Object>> metricLineage(String symbol,String exchange,UUID id) {
     var security = read.resolve(symbol, exchange);
-    var row = queryRepo.findMetricLineage(id, UUID.fromString(security.get("companyId").toString()));
+    var row = requiredRow(queryRepo.findMetricLineage(id, UUID.fromString(security.get("companyId").toString())), "Published metric");
     row.put("sourceUrl", publicSourceUrl(row.get("sourceUrl")));
     row.put("origin", Boolean.TRUE.equals(row.get("derived")) ? "DERIVED" : "PROVIDER");
     row.put("pointInTimeCertified", false);
@@ -198,18 +204,16 @@ public class UserFinancialService {
       throw new IllegalArgumentException("metric is required for bounds or metric sorting");
     }
     if (metricCode != null) {
-      queryRepo.verifyMetricCode(metricCode);
+      requireFound(queryRepo.existsMetricCode(metricCode), "Metric");
     }
     String exchangeCode = (exchange != null && !exchange.isBlank()) ? code(exchange) : null;
     if (industry != null && (industry.isBlank() || industry.length() > 200)) {
       throw new IllegalArgumentException("industry must be 1..200 characters");
     }
-    String ordering = switch (order) {
-      case "METRIC_ASC" -> "metric.value asc nulls last,";
-      case "METRIC_DESC" -> "metric.value desc nulls last,";
-      default -> "";
-    };
-    return queryRepo.screenMetrics(searchTerm, exchangeCode, industry, metricCode, derived, range.to(), lower, upper, ordering, page, size, COMPARISON_NOTE);
+
+    return publicPage(queryRepo.screenMetrics(searchTerm, exchangeCode, industry, metricCode, derived, range.to(), lower, upper, order, pageRequest(page, size, 100)),
+        COMPARISON_NOTE,
+        "Only active tracked listings are screened. Missing or ambiguous values do not pass numeric bounds.");
   }
 
   public Data<Map<String,Object>> compare(String symbols,String exchange,String codes,String origin,LocalDate asOf) {
@@ -219,9 +223,9 @@ public class UserFinancialService {
     var range = window(asOf, asOf, 0, 0);
     var profiles = requested.stream().map(symbol -> read.resolve(symbol, exchange)).toList();
     var securityIds = profiles.stream().map(s -> UUID.fromString(s.get("id").toString())).toList();
-    var definitions = queryRepo.findMetricDefinitionsByCodes(selected);
+    var definitions = publicRows(queryRepo.findMetricDefinitionsByCodes(selected));
     var known = definitions.stream().map(d -> d.get("code").toString()).toList();
-    var rows = queryRepo.findSecurityMetricRows(securityIds, selected, derived, range.to());
+    var rows = publicRows(queryRepo.findSecurityMetricRows(securityIds, selected, derived, range.to()));
     var items = new ArrayList<Map<String, Object>>();
     for (var profile : profiles) {
       var item = new LinkedHashMap<>(profile);

@@ -18,9 +18,8 @@ class UserNewsServiceTests {
   final ForecastRunStore forecasts = mock(ForecastRunStore.class);
   final UserSecurityQueryRepository securityRepo = mock(UserSecurityQueryRepository.class);
   final UserReadSupport read = spy(new UserReadSupport(securityRepo, json));
-  final UserNewsQueryRepository newsRepo = mock(UserNewsQueryRepository.class, CALLS_REAL_METHODS);
+  final UserNewsQueryRepository newsRepo = mock(UserNewsQueryRepository.class);
   final UserNewsService service = new UserNewsService(newsRepo, read, results, forecasts);
-  static final String VISIBLE = "Published news article";
 
   @Test void publicForecastDelegatesPublicationChecksAndOmitsRunInternals() throws Exception {
     UUID id = UUID.randomUUID(), run = UUID.randomUUID(), resultId = UUID.randomUUID();
@@ -49,18 +48,18 @@ class UserNewsServiceTests {
     verify(forecasts).results(id, 5);
     verifyNoMoreInteractions(forecasts);
     verifyNoInteractions(results);
-    verify(newsRepo, never()).one(anyString(), anyMap(), eq(VISIBLE));
+    verify(newsRepo, never()).findVisibleArticle(id);
   }
 
   @Test void newsUsesNativeCurrentSourceAndPolicyReaderAndDoesNotExposeOperationalFields() throws Exception {
     UUID id = UUID.randomUUID();
-    doReturn(Map.of("id", id)).when(newsRepo).one(anyString(), anyMap(), eq(VISIBLE));
+    doReturn(Map.of("id", id)).when(newsRepo).findVisibleArticle(id);
     when(results.results(id)).thenReturn(List.of(json.readTree(
         "{\"id\":\"fixture-result-id\",\"task_code\":\"NEWS_SUMMARY\",\"quality_status\":\"VALID\",\"created_at\":\"2026-10-01T00:00:00Z\",\"data\":{\"value\":9007199254740993,\"evidence\":[{\"segment_id\":\"s01\",\"quote\":\"Quoted text\"}],\"company_id\":\"internal-company\"},\"attempts\":[\"private\"]}")));
     String value = json.writeValueAsString(service.analysis(id));
     assertThat(value).contains("\"9007199254740993\"", "Quoted text")
         .doesNotContain("attempts", "private", "fixture-result-id", "segment_id", "company_id", "internal-company");
-    verify(newsRepo).one(contains("n.id=:id"), eq(Map.of("id", id)), eq(VISIBLE));
+    verify(newsRepo).findVisibleArticle(id);
     verify(results).results(id);
     verifyNoMoreInteractions(results);
     verifyNoInteractions(forecasts);
@@ -68,7 +67,7 @@ class UserNewsServiceTests {
 
   @Test void missingResultsStayEmptyAndBadLimitDoesNotReadOrExecuteAnything() {
     UUID id = UUID.randomUUID();
-    doReturn(Map.of("id", id)).when(newsRepo).one(anyString(), anyMap(), eq(VISIBLE));
+    doReturn(Map.of("id", id)).when(newsRepo).findVisibleArticle(id);
     when(results.results(id)).thenReturn(List.of());
     assertThat(service.analysis(id).data()).isEmpty();
     assertThatThrownBy(() -> service.forecasts("FPT", null, 21)).isInstanceOf(IllegalArgumentException.class);

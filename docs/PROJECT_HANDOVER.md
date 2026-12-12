@@ -1,3 +1,9 @@
+# 12/12/2026 — Khai báo truy vấn User bằng @Query
+
+Bốn interface JpaRepository của User khai báo 46 phương thức bằng @Query trên entity. Service kiểm tra và truyền tham số, chọn cách sắp xếp và phân trang. Đã bỏ UserReadOperations và UserReadOperationsImpl. Lịch sử giá dùng Slice và chỉ đếm khi cần xác định tổng. Không đổi schema.
+
+28 bài User*Tests đạt, trong đó 16 ca trên schema PostgreSQL cô lập. Đã kiểm tra bộ lọc trống, phân trang, số dòng, thời gian và phạm vi dữ liệu được hiển thị. Chưa đo tải thực tế hoặc triển khai thủ công.
+
 # 12/12/2026 — Truy vấn User qua Spring Data JPA
 
 Bốn repository tài chính, thị trường, tin tức và chứng khoán kế thừa JpaRepository theo khóa của entity. UserReadOperations dùng chung phần phân trang và ánh xạ kết quả. Truy vấn động dùng Hibernate HQL trên entity, bao gồm truy vấn chỉ số mới nhất và hàm JSON của PostgreSQL. Ba entity chỉ đọc ánh xạ bảng hiện hữu. Không cần migration.

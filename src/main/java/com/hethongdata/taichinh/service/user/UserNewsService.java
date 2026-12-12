@@ -34,17 +34,29 @@ public class UserNewsService {
 
   // ---- news ----
   public Page<Map<String,Object>> news(String symbol,String exchange,String search,LocalDate from,LocalDate to,int page,int size) {
-    return newsRepo.queryNews(symbol, exchange, search, from, to, page, size);
+    UUID securityId = null;
+    UUID companyId = null;
+    if (symbol != null && !symbol.isBlank()) {
+      var security = read.resolve(symbol, exchange);
+      securityId = UUID.fromString(security.get("id").toString());
+      companyId = UUID.fromString(security.get("companyId").toString());
+    } else if (exchange != null && !exchange.isBlank()) {
+      throw new IllegalArgumentException("exchange requires a symbol for news filtering");
+    }
+    var range = from == null && to == null ? null : window(from, to, 1, 30);
+    return publicPage(newsRepo.queryNews(search(search), securityId, companyId, range == null ? null : range.start(), range == null ? null : range.until(), pageRequest(page, size, 100)),
+        "Only unique non-deleted stored articles from activated source batches. Date filters use publishedAt; unknown publication dates are excluded only when a date filter is used.",
+        "A URL-only article remains readable as a link. publishedAt and crawledAt are different; missing body is not reconstructed.");
   }
 
   public Map<String,Object> visible(UUID id) {
-    return newsRepo.findVisibleArticle(id);
+    return requiredRow(newsRepo.findVisibleArticle(id), "Published news article");
   }
 
   public Data<Map<String,Object>> detail(UUID id) {
     var article = new LinkedHashMap<>(visible(id));
-    article.putAll(newsRepo.findArticleContent(id));
-    var links = new ArrayList<>(newsRepo.findArticleCompanies(id));
+    article.putAll(requiredRow(newsRepo.findArticleContent(id), "Article"));
+    var links = new ArrayList<>(publicRows(newsRepo.findArticleCompanies(id)));
     article.put("companyLinksTruncated", links.size() > 100);
     if (links.size() > 100) article.put("companies", links.subList(0, 100));
     else article.put("companies", links);

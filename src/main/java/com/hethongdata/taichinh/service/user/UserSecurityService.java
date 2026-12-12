@@ -37,7 +37,8 @@ public class UserSecurityService {
 
   // ---- master data ----
   public Page<Map<String,Object>> securities(String search,String exchange,boolean activeOnly,int page,int size) {
-    return securityRepo.querySecurities(search, exchange, activeOnly, page, size);
+    return publicPage(securityRepo.querySecurities(search(search), optionalCode(exchange), activeOnly, pageRequest(page, size, 100)),
+        "Stored master data; listing and shares may be incomplete or historical.");
   }
 
   public Data<Map<String,Object>> detail(String symbol,String exchange) {
@@ -47,29 +48,29 @@ public class UserSecurityService {
   }
 
   private Map<String,Object> companyRow(UUID id) {
-    return securityRepo.findCompanyRow(id);
+    return requiredRow(securityRepo.findCompanyRow(id), "Company");
   }
 
   public Data<Map<String,Object>> company(UUID id) {
     var comp = new LinkedHashMap<>(companyRow(id));
-    comp.put("securities", securityRepo.findCompanySecurities(id));
+    comp.put("securities", publicRows(securityRepo.findCompanySecurities(id)));
     return data(comp, "Company profile and listing metadata may be incomplete.");
   }
 
   public Page<Map<String,Object>> companies(String search,boolean activeOnly,int page,int size) {
-    return securityRepo.queryCompanies(search, activeOnly, page, size);
+    return publicPage(securityRepo.queryCompanies(search(search), activeOnly, pageRequest(page, size, 100)),
+        "Company UUIDs are distinct from security UUIDs. One company can have multiple listings.");
   }
 
   // ---- data status ----
   public Data<Map<String,Object>> status(String symbol,String exchange) {
     var security = read.resolve(symbol, exchange);
-    var args = Map.<String,Object>of(
-        "security", UUID.fromString(security.get("id").toString()),
-        "company", UUID.fromString(security.get("companyId").toString()));
-    var prices = securityRepo.findPriceCoverage(args);
-    var reports = securityRepo.findReportCoverage(args);
-    var metrics = securityRepo.findMetricCoverage(args);
-    var newsCoverage = securityRepo.findNewsCoverage(args);
+    UUID securityId = UUID.fromString(security.get("id").toString());
+    UUID companyId = UUID.fromString(security.get("companyId").toString());
+    var prices = requiredRow(securityRepo.findPriceCoverage(securityId), "Price coverage");
+    var reports = requiredRow(securityRepo.findReportCoverage(companyId), "Report coverage");
+    var metrics = requiredRow(securityRepo.findMetricCoverage(companyId), "Metric coverage");
+    var newsCoverage = requiredRow(securityRepo.findNewsCoverage(securityId, companyId), "News coverage");
     var limitations = new ArrayList<String>();
     if (count(prices, "count") == 0) limitations.add("NO_PUBLISHED_DAILY_PRICES");
     if (count(reports, "count") == 0) limitations.add("NO_PUBLISHED_STATEMENTS");

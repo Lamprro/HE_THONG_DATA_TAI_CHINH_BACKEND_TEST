@@ -6,6 +6,11 @@ import java.time.*;
 import java.util.*;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.function.LongSupplier;
 
 /** Explicit public projections only. Never accepts a table, SQL fragment or sort from a caller. */
 @Component
@@ -40,7 +45,60 @@ public class UserReadSupport {
   }
 
   public Map<String, Object> resolve(String symbol, String exchange) {
-    return repo.resolve(symbol, exchange);
+    var matches = repo.resolve(code(symbol), optionalCode(exchange));
+    if (matches.size() > 1)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Security is ambiguous; specify exchange");
+    return requiredRow(matches.isEmpty() ? null : matches.getFirst(), "Security");
+  }
+
+  static String optionalCode(String value) {
+    return value == null || value.isBlank() ? null : code(value);
+  }
+
+  static void requireFound(boolean found, String label) {
+    if (!found) throw new ResponseStatusException(HttpStatus.NOT_FOUND, label + " not found");
+  }
+
+  static Map<String, Object> requiredRow(Map<String, Object> row, String label) {
+    requireFound(row != null && !row.isEmpty(), label);
+    return publicRow(row);
+  }
+
+  private static Map<String, Object> publicRow(Map<String, Object> row) {
+    var result = new LinkedHashMap<String, Object>();
+    row.forEach((name, value) -> result.put(name, formatValue(value)));
+    return result;
+  }
+
+  private static Object formatValue(Object value) {
+    if (value instanceof java.math.BigDecimal n) return n.toPlainString();
+    if (value instanceof java.math.BigInteger || value instanceof Long || value instanceof UUID
+        || value instanceof Instant || value instanceof LocalDate) return value.toString();
+    if (value instanceof OffsetDateTime t) return t.toInstant().toString();
+    return value;
+  }
+
+  static List<Map<String, Object>> publicRows(List<Map<String, Object>> rows) {
+    return rows.stream().map(UserReadSupport::publicRow).toList();
+  }
+
+  static PageRequest pageRequest(int page, int size, int max) {
+    paging(page, size, max);
+    return PageRequest.of(page, size);
+  }
+
+  static Page<Map<String, Object>> publicPage(
+      org.springframework.data.domain.Page<Map<String, Object>> page, String... notes) {
+    return publicPage(page, page::getTotalElements, notes);
+  }
+
+  static Page<Map<String, Object>> publicPage(
+      Slice<Map<String, Object>> slice, LongSupplier count, String... notes) {
+    // A short or full final slice tells us the total, except beyond the last page.
+    long total = slice.hasNext() || (!slice.hasContent() && slice.getNumber() > 0)
+        ? count.getAsLong() : slice.getPageable().getOffset() + slice.getNumberOfElements();
+    return new Page<>(publicRows(slice.getContent()), total, slice.getNumber(), slice.getSize(),
+        slice.hasNext(), meta(notes));
   }
 
   public static Meta meta(String... notes) {

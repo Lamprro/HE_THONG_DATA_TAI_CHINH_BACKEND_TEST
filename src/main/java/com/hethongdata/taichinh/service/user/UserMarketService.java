@@ -28,7 +28,10 @@ public class UserMarketService {
     String frame = option(interval == null ? "1D" : interval, Set.of("1D", "SNAPSHOT")).toLowerCase(Locale.ROOT);
     var window = window(from, to, 1, 15);
     var securityId = UUID.fromString(security.get("id").toString());
-    return marketRepo.queryPrices(securityId, frame, window.start(), window.until(), page, size, PRICE_NOTE);
+    return publicPage(marketRepo.queryPrices(securityId, frame, window.start(), window.until(), pageRequest(page, size, 500)),
+        () -> marketRepo.countPrices(securityId, frame, window.start(), window.until()),
+        PRICE_NOTE,
+        "Daily and snapshot series are separate. Amounts use the security currency; volume is shares.");
   }
 
   public Data<Map<String,Object>> latest(String symbol,String exchange) {
@@ -36,8 +39,8 @@ public class UserMarketService {
     var securityId = UUID.fromString(security.get("id").toString());
     var value = new LinkedHashMap<String, Object>();
     value.put("security", security);
-    value.put("daily", marketRepo.findLatestPrice(securityId, "1d"));
-    value.put("snapshot", marketRepo.findLatestPrice(securityId, "snapshot"));
+    value.put("daily", publicRows(marketRepo.findLatestPrice(securityId, "1d")).stream().findFirst().orElse(null));
+    value.put("snapshot", publicRows(marketRepo.findLatestPrice(securityId, "snapshot")).stream().findFirst().orElse(null));
     return data(value, PRICE_NOTE, "Missing daily/snapshot is null, not zero. A snapshot must not be treated as a completed daily bar.");
   }
 
@@ -47,7 +50,7 @@ public class UserMarketService {
     Instant until = date.plusDays(1).atStartOfDay(ZONE).toInstant();
     String exchangeCode = (exchange != null && !exchange.isBlank()) ? code(exchange) : null;
 
-    var quotes = marketRepo.findOverviewQuotes(exchangeCode, until);
+    var quotes = publicRows(marketRepo.findOverviewQuotes(exchangeCode, until));
     if (quotes.size() > 500) {
       throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "Overview exceeds 500 listings; filter by exchange");
     }
@@ -79,7 +82,7 @@ public class UserMarketService {
     result.put("latestStoredTradingDate", latestDate);
     result.put("securities", quotes);
 
-    var indices = marketRepo.findOverviewIndices(until);
+    var indices = publicRows(marketRepo.findOverviewIndices(until));
     result.put("indicesTruncated", indices.size() > 100);
     result.put("indices", indices.subList(0, Math.min(100, indices.size())));
     result.put("breadth", Map.of("rising", rising, "falling", falling, "unchanged", flat, "unknownChange", unknown, "olderSession", stale, "missingPrice", missing));
@@ -92,8 +95,8 @@ public class UserMarketService {
 
   public Data<Map<String,Object>> filters() {
     var result = new LinkedHashMap<String, Object>();
-    result.put("exchanges", marketRepo.findFilterExchanges());
-    result.put("industries", marketRepo.findFilterIndustries());
+    result.put("exchanges", publicRows(marketRepo.findFilterExchanges()));
+    result.put("industries", publicRows(marketRepo.findFilterIndustries()));
     result.put("statementTypes", List.of("BALANCE_SHEET", "INCOME_STATEMENT", "CASH_FLOW"));
     result.put("periodTypes", List.of("FY", "Q1", "Q2", "Q3", "Q4"));
     result.put("metricOrigins", List.of("PROVIDER", "DERIVED"));
@@ -102,18 +105,21 @@ public class UserMarketService {
 
   // ---- indices and macro ----
   private Map<String,Object> index(String code) {
-    return marketRepo.findIndex(code(code));
+    return requiredRow(marketRepo.findIndex(code(code)), "Market index");
   }
 
   public Page<Map<String,Object>> indices(int page,int size) {
-    return marketRepo.queryIndices(page, size);
+    return publicPage(marketRepo.queryIndices(pageRequest(page, size, 100)),
+        "Stored index catalog; registration alone does not mean price history exists.");
   }
 
   public Page<Map<String,Object>> indexPrices(String code,LocalDate from,LocalDate to,int page,int size) {
     var index = index(code);
     var range = window(from, to, 1, 15);
     var indexId = UUID.fromString(index.get("id").toString());
-    return marketRepo.queryIndexPrices(indexId, range.start(), range.until(), page, size);
+    return publicPage(marketRepo.queryIndexPrices(indexId, range.start(), range.until(), pageRequest(page, size, 500)),
+        () -> marketRepo.countIndexPrices(indexId, range.start(), range.until()),
+        "Index values are points; stored daily bars only. Missing observations are not interpolated.");
   }
 
   public Page<Map<String,Object>> members(String code,LocalDate asOf,int page,int size) {
@@ -121,30 +127,35 @@ public class UserMarketService {
     LocalDate date = asOf == null ? LocalDate.now(ZONE) : asOf;
     window(date, date, 0, 0);
     var indexId = UUID.fromString(index.get("id").toString());
-    return marketRepo.queryMembers(indexId, date, page, size);
+    return publicPage(marketRepo.queryMembers(indexId, date, pageRequest(page, size, 100)),
+        "Effective interval is [from,to). Stored membership dates do not certify historical index composition or point-in-time availability.");
   }
 
   public Page<Map<String,Object>> macroSeries(int page,int size) {
-    return marketRepo.queryMacroSeries(page, size);
+    return publicPage(marketRepo.queryMacroSeries(pageRequest(page, size, 100)),
+        "Use series UUID: a series code can exist at several providers.");
   }
 
   public Page<Map<String,Object>> macro(UUID id,LocalDate from,LocalDate to,int page,int size) {
-    marketRepo.verifyMacroSeries(id);
+    requireFound(marketRepo.existsMacroSeries(id), "Macro series");
     var range = window(from, to, 10, 100);
-    return marketRepo.queryMacroObservations(id, range.from(), range.to(), page, size);
+    return publicPage(marketRepo.queryMacroObservations(id, range.from(), range.to(), pageRequest(page, size, 500)),
+        "Observation dates are economic periods, not verified release/vintage dates. Null values remain missing.");
   }
 
   // ---- supplementary security observations ----
   public Page<Map<String,Object>> foreign(String symbol,String exchange,LocalDate from,LocalDate to,int page,int size) {
     var range = window(from, to, 10, 30);
     var securityId = UUID.fromString(read.resolve(symbol, exchange).get("id").toString());
-    return marketRepo.queryForeign(securityId, range.from(), range.to(), page, size);
+    return publicPage(marketRepo.queryForeign(securityId, range.from(), range.to(), pageRequest(page, size, 100)),
+        "Activated canonical source observations only. Source volume contract is SHARES. Missing buy/sell volume stays null; absence of a day does not mean zero.");
   }
 
   public Page<Map<String,Object>> reference(String symbol,String exchange,LocalDate from,LocalDate to,int page,int size) {
     var range = window(from, to, 10, 30);
     var securityId = UUID.fromString(read.resolve(symbol, exchange).get("id").toString());
-    return marketRepo.queryReference(securityId, range.start(), range.until(), page, size);
+    return publicPage(marketRepo.queryReference(securityId, range.start(), range.until(), pageRequest(page, size, 100)),
+        "Observed reference snapshots, not reconstructed historical master data. Filter uses observedAt in Asia/Ho_Chi_Minh. Current venue listing date is not necessarily the original listing date.");
   }
 
   // ---- lineage ----
@@ -153,7 +164,7 @@ public class UserMarketService {
     if (id < 1) throw new IllegalArgumentException("Price ID must be positive");
     var security = read.resolve(symbol, exchange);
     var securityId = UUID.fromString(security.get("id").toString());
-    var row = marketRepo.findPriceLineage(id, securityId);
+    var row = requiredRow(marketRepo.findPriceLineage(id, securityId), "Published price");
     row.put("sourceUrl", publicSourceUrl(row.get("sourceUrl")));
     row.put("pointInTimeCertified", false);
     return data(row, PRICE_NOTE, "Source belongs to this exact price ID. Daily and snapshot observations stay separate. Raw bodies and request parameters are omitted; unsafe source URLs are null.");

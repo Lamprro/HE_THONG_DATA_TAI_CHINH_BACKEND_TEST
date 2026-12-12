@@ -1,11 +1,13 @@
 package com.hethongdata.taichinh.repository.jpa.account;
 
 import com.hethongdata.taichinh.entity.account.AccountEntity;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,6 +18,10 @@ public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID>
 
     @EntityGraph(attributePaths = "role")
     List<AccountEntity> findTop2ByUsername(String username);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select account from AccountEntity account where account.id = :id")
+    Optional<AccountEntity> lockForWatchlistUpdate(@Param("id") UUID id);
 
     boolean existsByUsernameIgnoreCase(String username);
 

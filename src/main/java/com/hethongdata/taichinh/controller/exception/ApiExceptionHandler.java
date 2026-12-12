@@ -4,6 +4,7 @@ import com.hethongdata.taichinh.application.port.error.ExternalFetchException;
 import com.hethongdata.taichinh.application.port.error.ExternalErrorCategory;
 import com.hethongdata.taichinh.dto.ApiErrorResponse;
 import com.hethongdata.taichinh.service.ingestion.IngestionExecutionException;
+import com.hethongdata.taichinh.service.user.UserReadSupport.InvalidPaginationException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,8 +37,8 @@ public class ApiExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, "VALIDATION", null, null, message);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    ResponseEntity<ApiErrorResponse> invalidRequest(IllegalArgumentException exception) {
+    @ExceptionHandler({IllegalArgumentException.class, InvalidPaginationException.class})
+    ResponseEntity<ApiErrorResponse> invalidRequest(RuntimeException exception) {
         LOGGER.warn("Invalid request argument: {}", exception.getMessage());
         return error(
                 HttpStatus.BAD_REQUEST,

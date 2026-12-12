@@ -1,3 +1,9 @@
+# 09/12/2026 — Phân trang công khai và nhập danh sách theo dõi
+
+API phân trang trả HTTP 400 với mã `VALIDATION` khi số trang, kích thước hoặc offset vượt giới hạn. Các thao tác ghi danh sách theo dõi được tuần tự hóa theo tài khoản. Khi nhập lại danh sách, PostgreSQL xóa các dòng cũ trước khi ghi các dòng mới trong cùng giao dịch. API từ chối payload thiếu `items`, giá trị null và phần tử null. Danh sách rỗng vẫn là yêu cầu xóa hết.
+
+Maven verify đạt 274 bài, bỏ qua 37 theo điều kiện CI. Kiểm tra HTTP chỉ đọc qua Tailscale xác nhận các biên phân trang cho cổ phiếu, doanh nghiệp và tin tức. PostgreSQL và Redis cô lập qua 36 ca tài khoản và danh sách theo dõi, gồm nhập lại mã đang có, khử trùng và kiểm tra phiên. Hai yêu cầu nhập đồng thời đều hoàn tất, danh sách cuối khớp trọn vẹn một lần nhập.
+
 # 02/12/2026 — Quản lý dự báo đang hiển thị
 
 Admin → Vận hành AI → Local AI → Hiển thị cho người dùng đọc danh sách phân trang từ PostgreSQL, gồm cả dự báo đã ẩn. Admin chọn dự báo theo phiên bản và mã để đăng lần đầu. Ẩn và bật lại dùng bản đã lưu theo mã, sàn và phiên bản. Nút dừng ở chi tiết lượt huấn luyện gửi yêu cầu đến worker. API nguồn dữ liệu và worker Local AI giữ hai container riêng.

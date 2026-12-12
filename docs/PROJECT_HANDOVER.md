@@ -1,3 +1,11 @@
+# 12/12/2026 — Giảm lượt đọc giá trên trang User
+
+Lịch sử giá cổ phiếu và chỉ số vẫn trả tổng chính xác. Repository đọc thêm một dòng để nhận diện trang cuối và chỉ chạy COUNT khi kết quả chưa đủ để suy ra tổng. Các trang rỗng sau trang đầu vẫn đếm để giữ đúng hợp đồng phân trang.
+
+FE User lấy 50 dòng mỗi trang ở bảng lịch sử giá cổ phiếu. Lịch sử chỉ số tải khi mở hoặc dùng dữ liệu lưu làm nguồn dự phòng. Bảng trực tiếp trên 60 mã tải khi mở hoặc bấm Cập nhật, tối đa hai request VPS đồng thời. Bảng nhỏ tiếp tục cập nhật trong phiên.
+
+Đã kiểm 19 ca Java về API User và dữ liệu trong schema PostgreSQL cô lập. FE build và 21 bài test đạt. Chrome giả lập rổ 150 mã xác nhận tải ban đầu, tải theo nút, không gọi lại định kỳ và chỉ tải lịch sử chỉ số khi mở.
+
 # 12/12/2026 — Cập nhật tác vụ Admin theo sự kiện và giới hạn truy vấn
 
 Frontend Admin và User đã bỏ tải định kỳ từ các API Java. Tùy chọn 500 bản ghi của lịch sử Admin tải các phần 100 dòng nối tiếp. Nguồn giá trực tiếp từ bên ngoài vẫn cập nhật theo lịch riêng.

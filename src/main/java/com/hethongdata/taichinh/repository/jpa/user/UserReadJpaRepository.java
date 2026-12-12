@@ -76,18 +76,32 @@ public class UserReadJpaRepository {
   public UserReadSupport.Page<Map<String, Object>> page(
       String selectCols, String fromWhere, String order, Map<String, ?> params,
       int page, int size, int max, String... notes) {
+    return page(selectCols, fromWhere, order, params, page, size, max, false, notes);
+  }
+
+  UserReadSupport.Page<Map<String, Object>> page(
+      String selectCols, String fromWhere, String order, Map<String, ?> params,
+      int page, int size, int max, boolean inferLastPageTotal, String... notes) {
     UserReadSupport.paging(page, size, max);
+    long offset = (long) page * size;
     var args = new HashMap<String, Object>(params);
-    args.put("limit", size);
-    args.put("offset", (long) page * size);
+    args.put("limit", inferLastPageTotal ? size + 1 : size);
+    args.put("offset", offset);
+    var items = rows(selectCols + " " + fromWhere + " " + order + " limit :limit offset :offset", args);
+    // A non-empty last page identifies the exact total. An empty page beyond page zero does not.
+    boolean canInfer = inferLastPageTotal && items.size() <= size && (page == 0 || !items.isEmpty());
+    long total = canInfer ? offset + items.size() : countRows(fromWhere, params);
+    return new UserReadSupport.Page<>(items.subList(0, Math.min(size, items.size())),
+        total, page, size, offset + size < total, UserReadSupport.meta(notes));
+  }
+
+  private long countRows(String fromWhere, Map<String, ?> params) {
     var count = entities.createNativeQuery("select count(*) " + fromWhere);
+    var bound = parameters(params);
     for (var parameter : count.getParameters()) {
-      count.setParameter(parameter.getName(), parameters(params).get(parameter.getName()));
+      count.setParameter(parameter.getName(), bound.get(parameter.getName()));
     }
-    long total = ((Number) count.getSingleResult()).longValue();
-    return new UserReadSupport.Page<>(
-        rows(selectCols + " " + fromWhere + " " + order + " limit :limit offset :offset", args),
-        total, page, size, ((long) page + 1) * size < total, UserReadSupport.meta(notes));
+    return ((Number) count.getSingleResult()).longValue();
   }
 
   private Map<String, Object> parameters(Map<String, ?> params) {

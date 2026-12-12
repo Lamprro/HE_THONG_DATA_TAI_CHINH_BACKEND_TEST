@@ -38,6 +38,7 @@ public class UserMarketQueryRepository {
         page,
         size,
         500,
+        true,
         note,
         "Daily and snapshot series are separate. Amounts use the security currency; volume is shares.");
   }
@@ -139,6 +140,7 @@ public class UserMarketQueryRepository {
         page,
         size,
         500,
+        true,
         "Index values are points; stored daily bars only. Missing observations are not interpolated.");
   }
 

@@ -89,6 +89,23 @@ class UserApiIsolatedIntegrationTests {
     assertThat(next.items().getFirst().get("tradingDate")).isEqualTo("2026-10-02");assertThat(next.hasNext()).isFalse();
     var quote=service.latest("ZZTEST","HOSE").data();assertThat(quote.get("daily").toString()).contains("110");assertThat(quote.get("snapshot").toString()).contains("999");
   }
+  @Test void pricePageKeepsExactTotalsForShortEmptyAndOutOfRangePages() {
+    var from = java.time.LocalDate.parse("2026-10-01");
+    var to = java.time.LocalDate.parse("2026-10-02");
+    var shortPage = market.prices("ZZTEST", "HOSE", "1d", from, to, 0, 500);
+    assertThat(shortPage.items()).hasSize(2);
+    assertThat(shortPage.total()).isEqualTo(2);
+    assertThat(shortPage.hasNext()).isFalse();
+    var beyondLast = market.prices("ZZTEST", "HOSE", "1d", from, to, 3, 1);
+    assertThat(beyondLast.items()).isEmpty();
+    assertThat(beyondLast.total()).isEqualTo(2);
+    assertThat(beyondLast.hasNext()).isFalse();
+    var empty = market.indexPrices("ZZINDEX", to, to, 0, 500);
+    assertThat(empty.items()).isEmpty();
+    assertThat(empty.total()).isZero();
+    assertThat(empty.hasNext()).isFalse();
+  }
+
   @Test void observationLineageUsesExactVisibleRowAndDoesNotExposeRawInputs() throws Exception {
     var service=market;
     db.update("update market_prices set raw_payload_id=? where id=1",RAW);

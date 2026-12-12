@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.repository.jpa.admin;
 
+import java.time.Instant;
 import com.hethongdata.taichinh.entity.admin.AdminCommandEntity;
 import java.util.*;
 import org.springframework.data.domain.Page;
@@ -885,4 +886,40 @@ public interface AdminConsoleQueryRepository extends JpaRepository<AdminCommandE
       @Param("parentCommandId") UUID parentCommandId,
       @Param("statuses") String statuses,
       @Param("search") String search, @Param("searchable") List<String> searchable, Pageable page);
+
+    interface RunRow {
+        UUID getId();
+        UUID getIngestionJobId();
+        Long getDataSourceId();
+        String getSourceCode();
+        String getStatus();
+        Instant getStartedAt();
+        Integer getFetchedCount();
+        Integer getInsertedCount();
+        Integer getUpdatedCount();
+        Long getSkippedCount();
+        Integer getErrorCount();
+        String getSymbol();
+    }
+
+    String RUN_HISTORY_FILTER = """
+            where (cast(:ingestionJobId as uuid) is null or t.ingestion_job_id = :ingestionJobId) and
+              (:status = '' or t.status = :status) and
+              (:search = '' or strpos(lower(concat_ws(' ', t.id, t.ingestion_job_id, t.request_query_params->>'symbol', t.request_query_params->>'operation', t.error_message, t.trigger_type, t.status)), lower(:search)) > 0)
+            """;
+
+    @Query(value = """
+            select t.id as "id", t.ingestion_job_id as "ingestionJobId",
+                   t.data_source_id as "dataSourceId", ds.code as "sourceCode",
+                   t.status as "status", t.started_at as "startedAt",
+                   t.fetched_count as "fetchedCount", t.inserted_count as "insertedCount",
+                   t.updated_count as "updatedCount", case when (t.metadata->>'skipped') ~ '^[0-9]+$' then cast(t.metadata->>'skipped' as bigint) end as "skippedCount",
+                   t.error_count as "errorCount", t.request_query_params->>'symbol' as "symbol"
+            from ingestion_runs t
+            left join data_sources ds on ds.id = t.data_source_id
+            """ + RUN_HISTORY_FILTER + " order by t.started_at desc nulls last, t.id desc",
+            countQuery = "select count(*) from ingestion_runs t " + RUN_HISTORY_FILTER, nativeQuery = true)
+    Page<RunRow> findRunHistory(
+            @Param("ingestionJobId") UUID ingestionJobId, @Param("status") String status,
+            @Param("search") String search, Pageable pageable);
 }

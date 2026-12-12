@@ -61,6 +61,7 @@ class AdminConsoleHttpTests {
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration(exclude = DataSourceAutoConfiguration.class)
     @Import({SecurityConfiguration.class, OpenApiConfiguration.class,
+        com.hethongdata.taichinh.controller.admin.ValidationAdminController.class,
         AdminConsoleController.class, AdminCommandEvents.class, CatalogAdminController.class, AdminRuntimeService.class, SchedulerControls.class,
         com.hethongdata.taichinh.controller.admin.LocalAiAdminController.class, AuthController.class, AccountSecurityService.class, ApiExceptionHandler.class})
     static class Config {}
@@ -71,6 +72,11 @@ class AdminConsoleHttpTests {
     @MockitoBean RoleJpaRepository roles;
     @MockitoBean AccountJpaRepository accounts;
     @MockitoBean AdminConsoleReadService reads;
+    @MockitoBean com.hethongdata.taichinh.service.validation.ValidationJobService validationJobs;
+    @MockitoBean com.hethongdata.taichinh.service.validation.ValidationRuleCatalogService ruleCatalog;
+    @MockitoBean com.hethongdata.taichinh.service.validation.DataVersionLifecycleService lifecycle;
+    @MockitoBean com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository validationResults;
+    @MockitoBean com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository versions;
     @MockitoBean AdminCommandService commands;
     @MockitoBean NewsLlmService news;
     @MockitoBean IngestionJobCatalogService jobs;
@@ -330,5 +336,29 @@ class AdminConsoleHttpTests {
     private org.springframework.test.web.servlet.ResultActions login(String username, String password) throws Exception {
         return mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(new com.hethongdata.taichinh.dto.auth.AuthDtos.LoginRequest(username, password))));
+    }
+
+    @Test
+    void historyRoutesBindTheirOwnFiltersAndRequireAdmin() throws Exception {
+        var id = UUID.randomUUID();
+        when(commands.commandHistory(0, 1, id, "RUNNING", "")).thenReturn(new HistoryPage<>(List.of(
+                new CommandSummary(id, "RUN_JOB", "RUNNING", java.time.Instant.now(), "review", "admin", null)), 1));
+        when(reads.runHistory(1, 500, id, "", "VNM")).thenReturn(new HistoryPage<>(List.of(), 500));
+        when(validationJobs.resultHistory(0, 10, id, id, "FAIL", "RAW", "ERROR", "OPEN", ""))
+                .thenReturn(new HistoryPage<>(List.of(), 0));
+        when(lifecycle.versionHistory(0, 10, null, id, "", "MARKET_PRICE", ""))
+                .thenReturn(new HistoryPage<>(List.of(), 0));
+        when(ruleCatalog.ruleHistory(0, 10, false, "", "", "")).thenReturn(new HistoryPage<>(List.of(), 0));
+        for (String path : List.of("/console/commands?size=1&id=" + id + "&status=RUNNING",
+                "/console/runs?page=1&size=500&ingestionJobId=" + id + "&search=VNM",
+                "/validation/results/history?runId=" + id + "&rawPayloadId=" + id
+                        + "&status=FAIL&validationTarget=RAW&severity=ERROR&handlingStatus=OPEN",
+                "/validation/data-versions/history?runId=" + id + "&dataDomain=MARKET_PRICE",
+                "/validation/rules/history?active=false")) {
+            mvc.perform(get("/api/admin" + path)).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/admin" + path).header("Authorization", OPERATOR))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.content").isArray())
+                    .andExpect(jsonPath("$.totalElements").isNumber());
+        }
     }
 }

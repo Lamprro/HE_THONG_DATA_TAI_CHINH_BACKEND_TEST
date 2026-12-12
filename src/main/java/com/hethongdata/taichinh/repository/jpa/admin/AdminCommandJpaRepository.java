@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.repository.jpa.admin;
 
+import org.springframework.data.repository.query.Param;
 import com.hethongdata.taichinh.entity.admin.AdminCommandEntity;
 import java.util.Optional;
 import java.util.Set;
@@ -144,4 +145,32 @@ public interface AdminCommandJpaRepository extends JpaRepository<AdminCommandEnt
         where status='RUNNING' and lease_until<now()
         """, nativeQuery = true)
     void expireLeases();
+
+    interface CommandRow {
+        UUID getId();
+        String getAction();
+        String getStatus();
+        Instant getCreatedAt();
+        String getReason();
+        String getPrincipal();
+        Instant getStartedAt();
+    }
+
+    String COMMAND_HISTORY_FILTER = """
+            where (cast(:id as uuid) is null or t.id = :id) and
+              (:status = '' or t.status = any(string_to_array(:status, ','))) and
+              (:search = '' or strpos(lower(concat_ws(' ', t.id, t.action, t.principal, t.resource_key, t.reason, t.status)), lower(:search)) > 0)
+            """;
+
+    @Query(value = """
+            select t.id as "id", t.action as "action",
+                   t.status as "status", t.created_at as "createdAt",
+                   t.reason as "reason", t.principal as "principal",
+                   t.started_at as "startedAt"
+            from admin_commands t
+            """ + COMMAND_HISTORY_FILTER + " order by t.created_at desc nulls last, t.id desc",
+            countQuery = "select count(*) from admin_commands t " + COMMAND_HISTORY_FILTER, nativeQuery = true)
+    Page<CommandRow> findCommandHistory(
+            @Param("id") UUID id, @Param("status") String status,
+            @Param("search") String search, Pageable pageable);
 }

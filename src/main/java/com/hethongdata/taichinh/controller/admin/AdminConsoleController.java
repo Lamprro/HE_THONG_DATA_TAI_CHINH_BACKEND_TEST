@@ -121,4 +121,24 @@ public class AdminConsoleController {
   @PostMapping("/issues/{id}/reviews") public ReviewReceipt reviewIssue(@PathVariable UUID id,@RequestBody ReasonRequest body, Authentication authentication) {
     return reads.reviewIssue(id, body.reason(), authentication.getName());
   }
+
+  @GetMapping("/commands")
+  public HistoryPage<CommandSummary> commandHistory(
+          @RequestParam(defaultValue = "0") int page,
+          @RequestParam(defaultValue = "10") int size,
+          @RequestParam(required = false) UUID id,
+          @RequestParam(defaultValue = "") String status,
+          @RequestParam(defaultValue = "") String search) {
+      return commands.commandHistory(page, size, id, status, search);
+  }
+
+  @GetMapping("/runs")
+  public HistoryPage<RunSummary> runHistory(
+          @RequestParam(defaultValue = "0") int page,
+          @RequestParam(defaultValue = "10") int size,
+          @RequestParam(required = false) UUID ingestionJobId,
+          @RequestParam(defaultValue = "") String status,
+          @RequestParam(defaultValue = "") String search) {
+      return reads.runHistory(page, size, ingestionJobId, status, search);
+  }
 }

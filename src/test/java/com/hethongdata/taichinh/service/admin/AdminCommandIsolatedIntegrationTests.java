@@ -1,4 +1,7 @@
 package com.hethongdata.taichinh.service.admin;
+import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationRuleJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
 
 import static com.hethongdata.taichinh.service.admin.AdminConsoleSafetyTests.EMPTY;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
@@ -95,6 +98,19 @@ class AdminCommandIsolatedIntegrationTests {
         create table data_sources (id bigint primary key, code text);
         alter table ingestion_runs add column data_source_id bigint, add column request_query_params jsonb, add column metadata jsonb, add column ingestion_job_id uuid
         """);
+    db.execute("""
+        alter table ingestion_runs add started_at timestamptz, add fetched_count int, add inserted_count int,
+          add updated_count int, add error_count int, add error_message text, add trigger_type text;
+        create table raw_payloads(id uuid primary key, ingestion_run_id uuid, source_symbol text);
+        alter table data_versions add id uuid, add ingestion_run_id uuid, add version_code text,
+          add parent_data_version_id uuid, add effective_from timestamptz, add effective_to timestamptz,
+          add row_count bigint, add checksum_sha256 text, add notes text, add created_at timestamptz, add activated_at timestamptz;
+        alter table validation_results add ingestion_run_id uuid, add raw_payload_id uuid, add validation_rule_id bigint,
+          add rule_code text, add severity text, add handling_status text, add observed_value text, add expected_value text,
+          add message text, add checked_at timestamptz, add resolved_by_user_id uuid, add resolved_at timestamptz, add resolution_note text;
+        create table validation_rules(id bigint primary key, code text, name text, data_domain text, severity text,
+          rule_type text, rule_config jsonb, description text, is_active boolean, created_at timestamptz, updated_at timestamptz, executor_key text)
+        """);
     context = new AnnotationConfigApplicationContext();
     context.registerBean(DataSource.class, () -> scoped);
     context.register(JpaConfig.class);
@@ -107,7 +123,7 @@ class AdminCommandIsolatedIntegrationTests {
     if (admin != null && SCHEMA.matches("admin_console_test_[a-f0-9]{32}")) admin.execute("drop schema if exists "+SCHEMA+" cascade");
   }
   @BeforeEach void setup() {
-    db.execute("truncate admin_commands,ingestion_runs,securities,metric_definitions,financial_periods,financial_metrics,llm_prompt_templates,ingestion_jobs,data_versions,validation_results,news_articles,data_sources,accounts,roles");
+    db.execute("truncate admin_commands,raw_payloads,validation_rules,ingestion_runs,securities,metric_definitions,financial_periods,financial_metrics,llm_prompt_templates,ingestion_jobs,data_versions,validation_results,news_articles,data_sources,accounts,roles");
     service=new AdminCommandService(commands,json,jobs,mock(IngestionService.class),mock(ValidationJobService.class),
         Validation.buildDefaultValidatorFactory().getValidator(),transactions,mock(AdminPipelineService.class),mock(AdminAiActionService.class),mock(AdminCommandEvents.class));
   }
@@ -307,6 +323,12 @@ class AdminCommandIsolatedIntegrationTests {
           request_json, principal, status)
         values (?, ?, ?, 'RUN_JOB', 'job:test', 'review prices', '{"debug": true}', 'operator', 'QUEUED')
         """, id, UUID.randomUUID(), "a".repeat(64));
+    var page = service.commandHistory(0, 1, id, "QUEUED,RUNNING", "review");
+    assertThat(page.totalElements()).isEqualTo(1);
+    assertThat(page.content().getFirst().id()).isEqualTo(id);
+    assertThat(page.content().getFirst().createdAt()).isNotNull();
+    assertThat(service.commandHistory(0, 1, id, "FAILED", "review").content()).isEmpty();
+    assertThat(service.commandHistory(0, 500, null, "", "").totalElements()).isEqualTo(1);
     var filter = AdminConsoleSafetyTests.filters(id.toString(), null, null, null, null);
     var result = reads().browse("admin_commands", 0, 1, "review", null, "QUEUED", filter, true);
     var rows = (List<?>) result.get("rows");
@@ -318,6 +340,30 @@ class AdminCommandIsolatedIntegrationTests {
     assertThat(row.has("result_json")).isFalse();
     var filtered = reads().browse("admin_commands", 0, 1, "review", null, "FAILED", filter, true);
     assertThat((List<?>) filtered.get("rows")).isEmpty();
+  }
+
+  @Test void pagedHistoryMatchesTheSelectedRunAndLatestBuild() {
+    UUID job = UUID.randomUUID(), run = UUID.randomUUID(), raw = UUID.randomUUID(), version = UUID.randomUUID();
+    db.update("insert into ingestion_runs(id,ingestion_job_id,status,request_query_params,started_at) values (?,?,'SUCCESS',jsonb_build_object('symbol','VNM'),now())", run, job);
+    db.update("insert into ingestion_runs(id,metadata,started_at,inserted_count) values (?,jsonb_build_object('sourceVersionId',cast(? as text),'skipped',7),now(),3)", UUID.randomUUID(), version);
+    db.update("insert into raw_payloads values (?,?,'VNM')", raw, run);
+    db.update("insert into validation_results(id,ingestion_run_id,raw_payload_id,result_status,severity) values (?,?,?,'FAIL','ERROR')", UUID.randomUUID(), run, raw);
+    db.update("insert into data_versions(id,ingestion_run_id,data_domain,status) values (?,?,'MARKET_PRICE','ACTIVATED')", version, run);
+    db.execute("insert into validation_rules(id,code,is_active,rule_config) values (1,'PRICE',true,'{}')");
+    var page = org.springframework.data.domain.PageRequest.of(0, 1);
+    var runs = reads().runHistory(0, 1, job, "SUCCESS", "VNM");
+    assertThat(runs.content().getFirst().symbol()).isEqualTo("VNM");
+    assertThat(reads().runHistory(0, 1, null, "", "").totalElements()).isEqualTo(2);
+    var issues = context.getBean(ValidationResultJpaRepository.class)
+        .findResultHistory(run, raw, "FAIL", "", "ERROR", "", "vnm", page);
+    assertThat(issues.getContent().getFirst().getSymbol()).isEqualTo("VNM");
+    var versions = context.getBean(DataVersionJpaRepository.class)
+        .findVersionHistory(version, run, "ACTIVATED", "MARKET_PRICE", "vnm", page);
+    assertThat(versions.getContent().getFirst().getBuildSkipped()).isEqualTo(7L);
+    assertThat(versions.getContent().getFirst().getBuildInserted()).isEqualTo(3);
+    var rules = context.getBean(ValidationRuleJpaRepository.class);
+    assertThat(rules.findRuleHistory(true, "", "", "price", page).getTotalElements()).isEqualTo(1);
+    assertThat(rules.findRuleHistory(false, "", "", "", page).getTotalElements()).isZero();
   }
 
   private AdminConsoleReadService reads() {

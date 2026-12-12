@@ -1,5 +1,7 @@
 package com.hethongdata.taichinh.repository.jpa.validation;
 
+import org.springframework.data.domain.Page;
+import java.time.Instant;
 import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
@@ -51,4 +53,55 @@ public interface ValidationResultJpaRepository extends JpaRepository<ValidationR
 
     List<ValidationResultEntity> findByLlmRunIdAndValidationRoundIdAndValidationTarget(
             UUID llmRunId, UUID validationRoundId, String validationTarget);
+
+    interface ResultRow {
+        UUID getId();
+        Long getValidationRuleId();
+        UUID getIngestionRunId();
+        String getStatus();
+        String getRuleCode();
+        String getSeverity();
+        String getHandlingStatus();
+        String getObservedValue();
+        String getExpectedValue();
+        String getMessage();
+        Instant getCheckedAt();
+        UUID getRawPayloadId();
+        UUID getResolvedByUserId();
+        Instant getResolvedAt();
+        String getResolutionNote();
+        String getValidationTarget();
+        String getSymbol();
+    }
+
+    String RESULT_HISTORY_FILTER = """
+            where (cast(:runId as uuid) is null or t.ingestion_run_id = :runId) and
+              (cast(:rawPayloadId as uuid) is null or t.raw_payload_id = :rawPayloadId) and
+              (:status = '' or t.result_status = :status) and
+              (:validationTarget = '' or t.validation_target = :validationTarget) and
+              (:severity = '' or t.severity = :severity) and
+              (:handlingStatus = '' or t.handling_status = :handlingStatus) and
+              (:search = '' or strpos(lower(concat_ws(' ', t.id, t.ingestion_run_id, t.raw_payload_id, t.rule_code, t.message, t.observed_value, t.expected_value, t.result_status, p.source_symbol, r.request_query_params->>'symbol')), lower(:search)) > 0)
+            """;
+
+    @Query(value = """
+            select t.id as "id", t.validation_rule_id as "validationRuleId",
+                   t.ingestion_run_id as "ingestionRunId", t.result_status as "status",
+                   t.rule_code as "ruleCode", t.severity as "severity",
+                   t.handling_status as "handlingStatus", t.observed_value as "observedValue",
+                   t.expected_value as "expectedValue", t.message as "message",
+                   t.checked_at as "checkedAt", t.raw_payload_id as "rawPayloadId",
+                   t.resolved_by_user_id as "resolvedByUserId", t.resolved_at as "resolvedAt",
+                   t.resolution_note as "resolutionNote", t.validation_target as "validationTarget",
+                   coalesce(p.source_symbol, r.request_query_params->>'symbol') as "symbol"
+            from validation_results t
+            left join raw_payloads p on p.id = t.raw_payload_id
+            left join ingestion_runs r on r.id = t.ingestion_run_id
+            """ + RESULT_HISTORY_FILTER + " order by t.checked_at desc nulls last, t.id desc",
+            countQuery = "select count(*) from validation_results t left join raw_payloads p on p.id = t.raw_payload_id left join ingestion_runs r on r.id = t.ingestion_run_id " + RESULT_HISTORY_FILTER, nativeQuery = true)
+    Page<ResultRow> findResultHistory(
+            @Param("runId") UUID runId, @Param("rawPayloadId") UUID rawPayloadId,
+            @Param("status") String status, @Param("validationTarget") String validationTarget,
+            @Param("severity") String severity, @Param("handlingStatus") String handlingStatus,
+            @Param("search") String search, Pageable pageable);
 }

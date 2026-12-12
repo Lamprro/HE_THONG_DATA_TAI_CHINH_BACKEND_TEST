@@ -3,6 +3,8 @@ package com.hethongdata.taichinh.dto.admin;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.entity.admin.AdminCommandEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +57,19 @@ public final class AdminConsoleDtos {
         }
     }
 
-    public record HistoryPage<T>(List<T> content, long totalElements) {}
+    public record HistoryPage<T>(List<T> content, long totalElements) {
+        public static <T> HistoryPage<T> from(Page<T> records) {
+            return new HistoryPage<>(records.getContent(), records.getTotalElements());
+        }
+
+        public static PageRequest request(int page, int size, String search) {
+            if (page < 0 || page > 100000 || size < 1 || size > 500)
+                throw new IllegalArgumentException("Invalid history page or size");
+            if (search.length() > 100)
+                throw new IllegalArgumentException("Search is limited to 100 characters");
+            return PageRequest.of(page, size);
+        }
+    }
 
     public record LlmRunSummary(UUID id, String taskCode, String status, String symbol, UUID newsArticleId,
             String articleTitle, String provider, String modelName, String promptVersion, Integer httpStatus,
@@ -112,4 +126,37 @@ public final class AdminConsoleDtos {
             List<JsonNode> validationResults,
             List<JsonNode> versions,
             StorageOutcome storageOutcome) {}
+
+    public record CommandSummary(
+            UUID id, String action, String status,
+            @JsonProperty("created_at") Instant createdAt, String reason, String principal,
+            @JsonProperty("started_at") Instant startedAt) {}
+
+    public record RunSummary(
+            UUID id, UUID ingestionJobId, Long dataSourceId,
+            String sourceCode, String status, Instant startedAt,
+            Integer fetchedCount, Integer insertedCount, Integer updatedCount,
+            Long skippedCount, Integer errorCount, String symbol) {}
+
+    public record ResultSummary(
+            UUID id, Long validationRuleId, UUID ingestionRunId,
+            String status, String ruleCode, String severity,
+            String handlingStatus, String observedValue, String expectedValue,
+            String message, Instant checkedAt, UUID rawPayloadId,
+            UUID resolvedByUserId, Instant resolvedAt, String resolutionNote,
+            String validationTarget, String symbol) {}
+
+    public record VersionSummary(
+            UUID id, String dataDomain, String versionCode,
+            String status, UUID parentDataVersionId, UUID ingestionRunId,
+            Instant effectiveFrom, Instant effectiveTo, Long rowCount,
+            String checksumSha256, String notes, Instant createdAt,
+            Instant activatedAt, String symbol, UUID buildRunId,
+            Integer buildInserted, Integer buildUpdated, Long buildSkipped) {}
+
+    public record RuleSummary(
+            Long id, String code, String name,
+            String dataDomain, String severity, String ruleType,
+            JsonNode ruleConfig, String description, Boolean isActive,
+            Instant createdAt, Instant updatedAt, String executorKey) {}
 }

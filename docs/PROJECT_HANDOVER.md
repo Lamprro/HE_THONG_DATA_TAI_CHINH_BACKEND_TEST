@@ -1,3 +1,9 @@
+# 12/12/2026 — Dedicated Admin history endpoints
+
+Admin uses GET /api/admin/console/commands and /runs under the same prefix, plus GET /api/admin/validation/{results,data-versions,rules}/history. Each returns HistoryPage (content, totalElements), with explicit filters and page sizes up to 500. Only DataBrowser uses /api/admin/console/data/{dataset} in the updated FE. Keep the legacy API for existing clients. Command SSE refreshes one matching UUID with size=1 on page zero, without counting. Deploy Java before the new Admin build.
+
+Verified 39 Java tests across LayeringRulesTests, AdminConsoleSafetyTests, AdminConsoleHttpTests and AdminCommandIsolatedIntegrationTests, including 21 on isolated PostgreSQL. FE Admin TypeScript and Vite build passed, 18 unit tests and three Chrome suites passed with intercepted APIs. No live providers, production DB or deployment tested. Production query performance remains unmeasured.
+
 # 12/12/2026 — DTO phản hồi Admin Command
 
 Submit, find, cancel, acknowledge và retry trả record CommandResponse trong AdminConsoleDtos, cạnh CommandRequest. Dùng CommandResponse.from(...) theo mẫu DataSourceResponse và CompanyResponse. Đã bỏ @Builder, toResponse và safeJson trong AdminCommandService. AdminConsoleReadService.safe đọc và che dữ liệu JSON. Giữ 16 khóa snake_case. Retry đọc entity gốc để giữ kiểu số và giá trị trong input, giữ PROCESS_RUN khi có sourceRunId. Nếu JSON cần cho retry hỏng, trả 409. Các API lịch sử, SSE và cấu hình bảo mật giữ nguyên.

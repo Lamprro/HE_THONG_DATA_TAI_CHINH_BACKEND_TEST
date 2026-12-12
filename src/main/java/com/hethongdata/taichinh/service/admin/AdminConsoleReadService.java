@@ -496,4 +496,20 @@ public class AdminConsoleReadService {
         .replaceAll("(?i)((?:token|api_key|apiKey|password|secret)=)[^&\\s]+", "$1[redacted]"));
     return value;
   }
+
+  public static String cleanText(String value) {
+    return value == null ? null : safe(TextNode.valueOf(value)).asText();
+  }
+
+  public HistoryPage<RunSummary> runHistory(
+          int page, int size, UUID ingestionJobId, String status, String search) {
+      var pageable = HistoryPage.request(page, size, search);
+      var records = repository.findRunHistory(
+              ingestionJobId, status.trim(), search.trim(), pageable);
+      return HistoryPage.from(records.map(row -> new RunSummary(
+              row.getId(), row.getIngestionJobId(), row.getDataSourceId(),
+              row.getSourceCode(), row.getStatus(), row.getStartedAt(),
+              row.getFetchedCount(), row.getInsertedCount(), row.getUpdatedCount(),
+              row.getSkippedCount(), row.getErrorCount(), row.getSymbol())));
+  }
 }

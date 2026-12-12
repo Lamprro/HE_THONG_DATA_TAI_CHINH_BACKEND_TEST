@@ -1,5 +1,9 @@
 package com.hethongdata.taichinh.controller.admin;
 
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.RuleSummary;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.VersionSummary;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.ResultSummary;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.validation.ValidationExecutionResponse;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
@@ -125,4 +129,40 @@ public class ValidationAdminController {
                 PageRequest.of(0, Math.max(1, Math.min(limit, 100))));
     }
 
+    @GetMapping("/results/history")
+    public HistoryPage<ResultSummary> resultHistory(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) UUID runId,
+            @RequestParam(required = false) UUID rawPayloadId,
+            @RequestParam(defaultValue = "") String status,
+            @RequestParam(defaultValue = "") String validationTarget,
+            @RequestParam(defaultValue = "") String severity,
+            @RequestParam(defaultValue = "") String handlingStatus,
+            @RequestParam(defaultValue = "") String search) {
+        return jobs.resultHistory(page, size, runId, rawPayloadId, status, validationTarget, severity, handlingStatus, search);
+    }
+
+    @GetMapping("/data-versions/history")
+    public HistoryPage<VersionSummary> versionHistory(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) UUID id,
+            @RequestParam(required = false) UUID runId,
+            @RequestParam(defaultValue = "") String status,
+            @RequestParam(defaultValue = "") String dataDomain,
+            @RequestParam(defaultValue = "") String search) {
+        return lifecycle.versionHistory(page, size, id, runId, status, dataDomain, search);
+    }
+
+    @GetMapping("/rules/history")
+    public HistoryPage<RuleSummary> ruleHistory(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(defaultValue = "") String dataDomain,
+            @RequestParam(defaultValue = "") String severity,
+            @RequestParam(defaultValue = "") String search) {
+        return rules.ruleHistory(page, size, active, dataDomain, severity, search);
+    }
 }

@@ -1,5 +1,7 @@
 package com.hethongdata.taichinh.service.admin;
 
+import org.springframework.data.domain.Pageable;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.CommandSummary;
 import static com.hethongdata.taichinh.security.SecurityConfiguration.currentActor;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -298,5 +300,16 @@ public class AdminCommandService {
   private String hash(String text) {
     try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))); }
     catch(Exception e) { throw new IllegalStateException(e); }
+  }
+
+  public HistoryPage<CommandSummary> commandHistory(
+          int page, int size, UUID id, String status, String search) {
+      var pageable = HistoryPage.request(page, size, search);
+      var records = repository.findCommandHistory(
+              id, status.trim(), search.trim(), id != null && page == 0 ? Pageable.unpaged() : pageable);
+      return HistoryPage.from(records.map(row -> new CommandSummary(
+              row.getId(), row.getAction(), row.getStatus(),
+              row.getCreatedAt(), AdminConsoleReadService.cleanText(row.getReason()), row.getPrincipal(),
+              row.getStartedAt())));
   }
 }

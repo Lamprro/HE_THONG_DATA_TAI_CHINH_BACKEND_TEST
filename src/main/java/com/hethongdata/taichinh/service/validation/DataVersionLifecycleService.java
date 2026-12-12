@@ -1,5 +1,8 @@
 package com.hethongdata.taichinh.service.validation;
 
+import com.hethongdata.taichinh.service.admin.AdminConsoleReadService;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.VersionSummary;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
 import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
@@ -111,5 +114,21 @@ public class DataVersionLifecycleService {
                 : failure.getMessage();
         version.markRejected("Workflow " + workflow + " could not write data: " + detail);
         versions.save(version);
+    }
+
+    public HistoryPage<VersionSummary> versionHistory(
+            int page, int size, UUID id, UUID runId, String status,
+            String dataDomain, String search) {
+        var pageable = HistoryPage.request(page, size, search);
+        var records = versions.findVersionHistory(
+                id, runId, status.trim(), dataDomain.trim(), search.trim(),
+                pageable);
+        return HistoryPage.from(records.map(row -> new VersionSummary(
+                row.getId(), row.getDataDomain(), row.getVersionCode(),
+                row.getStatus(), row.getParentDataVersionId(), row.getIngestionRunId(),
+                row.getEffectiveFrom(), row.getEffectiveTo(), row.getRowCount(),
+                row.getChecksumSha256(), AdminConsoleReadService.cleanText(row.getNotes()), row.getCreatedAt(),
+                row.getActivatedAt(), row.getSymbol(), row.getBuildRunId(),
+                row.getBuildInserted(), row.getBuildUpdated(), row.getBuildSkipped())));
     }
 }

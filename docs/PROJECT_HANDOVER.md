@@ -1,3 +1,9 @@
+# 12/12/2026 — DTO phản hồi Admin Command
+
+Submit, find, cancel, acknowledge và retry trả CommandResponse. CommandMapper dùng Lombok Builder theo tên trường, giữ 16 khóa snake_case và xử lý JSON khi trả FE. Retry đọc entity gốc để giữ kiểu số và giá trị trong input, giữ PROCESS_RUN khi có sourceRunId. Nếu JSON cần cho retry hỏng, trả 409. Các API lịch sử, SSE và cấu hình bảo mật giữ nguyên.
+
+Kiểm tra trên bản sao 6a0e55f bằng Maven offline, loại FinancialDataApplicationTests và NewsPipelineIntegrationFlowTests do chưa có PostgreSQL cô lập. 285 test đạt, 135 bỏ qua, 0 lỗi. CommandResponseTests dùng mock repository và transaction manager kiểm tra JSON, dữ liệu retry, chuyển sang PROCESS_RUN và progress hỏng. Chưa kiểm thử DB, provider thật hoặc triển khai.
+
 # 12/12/2026 — Thống nhất Spring Data JPA
 
 Trong repository/jpa có 45 interface kế thừa JpaRepository. Hai repository dự báo và tin kế thừa qua RunAuditRepository (@NoRepositoryBean). Bỏ NativeQueries và các lớp gọi EntityManager trực tiếp. Truy vấn PostgreSQL đặc thù vẫn dùng @Query(nativeQuery = true). Admin dùng truy vấn cố định theo tập dữ liệu, tham số có kiểu và Pageable. Chế độ rowOnly yêu cầu UUID và giữ bộ lọc. Ba lớp xử lý nghiệp vụ nguồn, job, lượt chạy chuyển về service/ingestion. NativeJobGuard giữ transaction khóa riêng và tạm dừng transaction này khi thực thi công việc.

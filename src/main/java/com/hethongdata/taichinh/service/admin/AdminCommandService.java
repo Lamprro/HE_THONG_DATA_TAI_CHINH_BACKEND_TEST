@@ -2,9 +2,11 @@ package com.hethongdata.taichinh.service.admin;
 
 import static com.hethongdata.taichinh.security.SecurityConfiguration.currentActor;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.*;
+import com.hethongdata.taichinh.entity.admin.AdminCommandEntity;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.AiCommandSummary;
-import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Command;
+import com.hethongdata.taichinh.dto.admin.CommandResponse;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.CommandRequest;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.hethongdata.taichinh.dto.ingestion.ManualIngestionRequest;
@@ -70,10 +72,10 @@ public class AdminCommandService {
     workers.scheduleWithFixedDelay(this::leases,2,10,TimeUnit.SECONDS);
   }
   @PreDestroy void stop() { workers.shutdownNow(); }
-  public Command submit(CommandRequest request) {
+  public CommandResponse submit(CommandRequest request) {
     return submit(request,null);
   }
-  private Command submit(CommandRequest request,UUID parent) {
+  private CommandResponse submit(CommandRequest request,UUID parent) {
     if(!enabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Command worker disabled on this instance; use the configured operational instance");
     if (request.idempotencyKey()==null || request.reason()==null || request.reason().isBlank()
         || request.reason().length()>2000 || request.input()==null || !request.input().isObject())
@@ -157,19 +159,26 @@ public class AdminCommandService {
       rejectCredentials(e.getValue());
     }); else if(node.isArray()) node.forEach(this::rejectCredentials);
   }
-  public Command find(UUID id) {
-    var row = repository.findById(id)
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Command not found"));
-    return new Command(row.getId(), row.getIdempotencyKey(), row.getAction(), row.getResourceKey(), row.getReason(),
-        row.getPrincipal(), row.getStatus(), safeJson(row.getRequestJson()), safeJson(row.getResultJson()),
-        safeJson(row.getProgressJson()), row.getParentCommandId(), row.getErrorMessage(), row.getCreatedAt(),
-        row.getStartedAt(), row.getFinishedAt(), row.getAcknowledgementNote());
+  public CommandResponse find(UUID id) {
+    return CommandMapper.toResponse(getEntity(id), json);
   }
 
-  private JsonNode safeJson(String text) {
-    if (text == null) return null;
-    try { return AdminConsoleReadService.safe(json.readTree(text)); }
-    catch (Exception e) { return json.getNodeFactory().textNode("Invalid stored JSON"); }
+  private AdminCommandEntity getEntity(UUID id) {
+    return repository.findById(id)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Command not found"));
+  }
+
+  // Retry must preserve the stored JSON types and values, even when the response masks them.
+  private JsonNode retryJson(String text) {
+    if (text != null && !text.isBlank()) {
+      try {
+        JsonNode value = json.readTree(text);
+        if (value.isObject()) return value;
+      } catch (JsonProcessingException ignored) {
+        // Do not expose the stored payload in the error response.
+      }
+    }
+    throw new ResponseStatusException(HttpStatus.CONFLICT, "Invalid stored command data for retry");
   }
 
   public HistoryPage<AiCommandSummary> aiHistory(int page, int size, String action, String status, String search) {
@@ -180,16 +189,16 @@ public class AdminCommandService {
         records.getTotalElements());
   }
 
-  public Command acknowledge(UUID id,String note) {
+  public CommandResponse acknowledge(UUID id,String note) {
     if(note==null || note.isBlank() || note.length()>2000) throw new IllegalArgumentException("A review note is required");
     int changed=repository.acknowledge(id, note);
     if(changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only UNKNOWN commands can be acknowledged after checking native runs");
     events.changed(id);
     return find(id);
   }
-  public Command cancel(UUID id,String reason) {
+  public CommandResponse cancel(UUID id,String reason) {
     requireReason(reason);
-    Command cancelled = tx.execute(s -> {
+    CommandResponse cancelled = tx.execute(s -> {
       int n=repository.cancelQueued(id, reason);
       if(n!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only queued commands can be cancelled; running native work cannot be interrupted safely");
       return find(id);
@@ -197,18 +206,23 @@ public class AdminCommandService {
     events.changed(id);
     return cancelled;
   }
-  public Command retry(UUID id,UUID key,String reason,boolean reviewed) {
+  public CommandResponse retry(UUID id,UUID key,String reason,boolean reviewed) {
     requireReason(reason);
     if(!reviewed) throw new IllegalArgumentException("Review the original run before explicitly retrying");
-    var old=find(id);String state=old.status();
-    if(!Set.of("FAILED","CANCELLED","ACKNOWLEDGED").contains(state))
+    var old = getEntity(id);
+    if (!Set.of("FAILED", "CANCELLED", "ACKNOWLEDGED").contains(old.getStatus()))
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Retry requires a failed/cancelled or acknowledged command; UNKNOWN must be reviewed first");
-    String action=old.action(); JsonNode input=old.request();
-    var progress=old.progress();
-    if("INGEST_VALIDATE_BUILD".equals(action) && progress!=null && progress.hasNonNull("sourceRunId")) {
-      action="PROCESS_RUN";input=json.createObjectNode().put("runId",progress.path("sourceRunId").asText());
+    if (key != null && key.equals(old.getIdempotencyKey()))
+      throw new IllegalArgumentException("Retry requires a fresh idempotency key");
+    String action = old.getAction();
+    if ("INGEST_VALIDATE_BUILD".equals(action) && old.getProgressJson() != null) {
+      var progress = retryJson(old.getProgressJson());
+      if (progress.hasNonNull("sourceRunId")) {
+        var input = json.createObjectNode().put("runId", progress.path("sourceRunId").asText());
+        return submit(new CommandRequest(key, "PROCESS_RUN", reason, input), id);
+      }
     }
-    if(key!=null && key.equals(old.idempotencyKey())) throw new IllegalArgumentException("Retry requires a fresh idempotency key");
+    var input = retryJson(old.getRequestJson());
     return submit(new CommandRequest(key,action,reason,input),id);
   }
   private void requireReason(String reason) { if(reason==null || reason.isBlank() || reason.length()>2000) throw new IllegalArgumentException("A reason (1..2000) is required"); }

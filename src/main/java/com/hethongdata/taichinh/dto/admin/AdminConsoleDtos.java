@@ -43,20 +43,6 @@ public final class AdminConsoleDtos {
 
     public record RetryRequest(UUID idempotencyKey, String reason, boolean reviewed) {}
 
-    public record Command(UUID id,
-            @JsonProperty("idempotency_key") UUID idempotencyKey,
-            String action, @JsonProperty("resource_key") String resourceKey,
-            String reason, String principal, String status,
-            @JsonProperty("request_json") JsonNode request,
-            @JsonProperty("result_json") JsonNode result,
-            @JsonProperty("progress_json") JsonNode progress,
-            @JsonProperty("parent_command_id") UUID parentCommandId,
-            @JsonProperty("error_message") String errorMessage,
-            @JsonProperty("created_at") Instant createdAt,
-            @JsonProperty("started_at") Instant startedAt,
-            @JsonProperty("finished_at") Instant finishedAt,
-            @JsonProperty("acknowledgement_note") String acknowledgementNote) {}
-
     public record Summary(List<JobCount> jobs, List<StatusCount> commands, List<StatusCount> runs,
             List<VersionCount> versions, List<ValidationCount> validation) {}
 

@@ -13,6 +13,7 @@ import com.hethongdata.taichinh.repository.jpa.account.RoleJpaRepository;
 import com.hethongdata.taichinh.security.AccountSecurityService;
 import com.hethongdata.taichinh.support.TestJwt;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
+import com.hethongdata.taichinh.dto.admin.CommandResponse;
 import com.hethongdata.taichinh.config.OpenApiConfiguration;
 import com.hethongdata.taichinh.scheduler.SchedulerControls;
 import com.hethongdata.taichinh.security.SecurityConfiguration;
@@ -188,8 +189,10 @@ class AdminConsoleHttpTests {
         var job = UUID.randomUUID();
         var now = Instant.parse("2026-11-21T10:00:00Z");
         var input = JsonNodeFactory.instance.objectNode().put("jobId",job.toString());
-        var command = new Command(id, key, "RUN_JOB", "job:" + job, "Keep contract", "operator", "QUEUED",
-                input, null, null, null, null, now, null, null, null);
+        var command = CommandResponse.builder()
+                .id(id).idempotencyKey(key).action("RUN_JOB").resourceKey("job:" + job)
+                .reason("Keep contract").principal("operator").status("QUEUED")
+                .requestJson(input).createdAt(now).build();
         when(commands.submit(any(CommandRequest.class))).thenReturn(command);
         when(commands.find(id)).thenReturn(command);
         mvc.perform(post(base + "/commands").header("Authorization", OPERATOR).contentType(MediaType.APPLICATION_JSON)

@@ -2,6 +2,7 @@ package com.hethongdata.taichinh.service.admin;
 
 import static com.hethongdata.taichinh.service.admin.AdminConsoleSafetyTests.EMPTY;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
+import com.hethongdata.taichinh.dto.admin.CommandResponse;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -191,7 +192,7 @@ class AdminCommandIsolatedIntegrationTests {
     ReflectionTestUtils.invokeMethod(service,"work"); ReflectionTestUtils.invokeMethod(service,"work");
     var result=service.find(first.id());
     assertThat(result.status()).isEqualTo("SUCCEEDED");
-    assertThat(result.result().toString()).contains("NO_CHANGE",run.toString());
+    assertThat(result.resultJson().toString()).contains("NO_CHANGE",run.toString());
     verify(jobs,times(1)).runOnce(job);
     assertThatThrownBy(()->service.submit(request(key,job,"Different intent"))).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
   }
@@ -218,7 +219,7 @@ class AdminCommandIsolatedIntegrationTests {
     when(jobs.runOnce(job)).thenThrow(new IngestionExecutionException(run,com.hethongdata.taichinh.application.port.error.ExternalErrorCategory.RATE_LIMIT,429,"Source quota reached",null));
     var command=service.submit(request(UUID.randomUUID(),job,"Try source")); ReflectionTestUtils.invokeMethod(service,"work");
     var result=service.find(command.id()); assertThat(result.status()).isEqualTo("FAILED");
-    assertThat(result.result().toString()).contains(run.toString(),"RATE_LIMIT","429");
+    assertThat(result.resultJson().toString()).contains(run.toString(),"RATE_LIMIT","429");
   }
   @Test void browserPaginationFiltersAndDecimalsAreExactAndRawBodyIsExcluded() {
     UUID run=UUID.randomUUID();
@@ -268,7 +269,7 @@ class AdminCommandIsolatedIntegrationTests {
     UUID id=UUID.randomUUID(),run=UUID.randomUUID();
     db.update("insert into admin_commands(id,idempotency_key,request_hash,action,resource_key,reason,status,request_json,progress_json) values (?,?,'fixture','INGEST_VALIDATE_BUILD','fixture','fixture','FAILED','{}',cast(? as jsonb))",id,UUID.randomUUID(),"{\"sourceRunId\":\""+run+"\",\"stage\":\"VALIDATING\"}");
     var next=service.retry(id,UUID.randomUUID(),"Continue saved source",true);
-    assertThat(next.action()).isEqualTo("PROCESS_RUN");assertThat(next.request().toString()).contains(run.toString());
+    assertThat(next.action()).isEqualTo("PROCESS_RUN");assertThat(next.requestJson().toString()).contains(run.toString());
   }
   @Test void nativeJobGuardBlocksAnotherInstanceAndReleasesAfterFailure() throws Exception {
     var locks = context.getBean(AdvisoryLockRepository.class);
@@ -370,7 +371,7 @@ class AdminCommandIsolatedIntegrationTests {
   @Test void concurrentSubmissionWithTheSameKeyProducesOneCommand() throws Exception {
     var request = request(UUID.randomUUID(), UUID.randomUUID(), "Same intent");
     var start = new CyclicBarrier(2);
-    Callable<Command> submit = () -> {
+    Callable<CommandResponse> submit = () -> {
       start.await(5, TimeUnit.SECONDS);
       return service.submit(request);
     };

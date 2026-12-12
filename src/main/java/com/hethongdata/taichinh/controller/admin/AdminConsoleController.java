@@ -1,6 +1,7 @@
 package com.hethongdata.taichinh.controller.admin;
 
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
+import com.hethongdata.taichinh.dto.admin.CommandResponse;
 import com.hethongdata.taichinh.service.admin.*;
 import com.hethongdata.taichinh.service.llm.NewsLlmService;
 import java.util.*;
@@ -85,7 +86,7 @@ public class AdminConsoleController {
         intervalCode, ingestionRunId);
     return reads.browse(dataset, page, size, search, ingestionRun, status, filters, rowOnly);
   }
-  @PostMapping("/commands") public ResponseEntity<Command> submit(@RequestBody CommandRequest body) {
+  @PostMapping("/commands") public ResponseEntity<CommandResponse> submit(@RequestBody CommandRequest body) {
     return ResponseEntity.accepted().body(commands.submit(body));
   }
   @GetMapping(value = "/commands/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -102,14 +103,14 @@ public class AdminConsoleController {
       throw new IllegalArgumentException("Invalid AI history filters");
     return commands.aiHistory(page, size, action.trim(), status.trim(), search.trim());
   }
-  @GetMapping("/commands/{id}") public Command command(@PathVariable UUID id) { return commands.find(id); }
-  @PostMapping("/commands/{id}/acknowledge") public Command acknowledge(@PathVariable UUID id,@RequestBody ReasonRequest body) {
+  @GetMapping("/commands/{id}") public CommandResponse command(@PathVariable UUID id) { return commands.find(id); }
+  @PostMapping("/commands/{id}/acknowledge") public CommandResponse acknowledge(@PathVariable UUID id,@RequestBody ReasonRequest body) {
     return commands.acknowledge(id,body.reason());
   }
-  @PostMapping("/commands/{id}/cancel") public Command cancel(@PathVariable UUID id,@RequestBody ReasonRequest body) {
+  @PostMapping("/commands/{id}/cancel") public CommandResponse cancel(@PathVariable UUID id,@RequestBody ReasonRequest body) {
     return commands.cancel(id,body.reason());
   }
-  @PostMapping("/commands/{id}/retry") public ResponseEntity<Command> retry(@PathVariable UUID id,@RequestBody RetryRequest body) {
+  @PostMapping("/commands/{id}/retry") public ResponseEntity<CommandResponse> retry(@PathVariable UUID id,@RequestBody RetryRequest body) {
     return ResponseEntity.accepted().body(commands.retry(id,body.idempotencyKey(),body.reason(),body.reviewed()));
   }
   @GetMapping("/summary") public Summary summary() { return reads.summary(); }

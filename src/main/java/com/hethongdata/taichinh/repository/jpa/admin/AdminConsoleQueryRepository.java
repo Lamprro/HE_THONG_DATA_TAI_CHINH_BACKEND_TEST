@@ -455,7 +455,6 @@ public class AdminConsoleQueryRepository {
 
   private Query query(String sql, Class<?> type, Map<String, ?> parameters) {
     var query = entities.createNativeQuery(sql, type);
-    query.setHint("jakarta.persistence.query.timeout", 15_000);
     parameters.forEach(query::setParameter);
     return query;
   }

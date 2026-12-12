@@ -51,7 +51,6 @@ public class UserReadJpaRepository {
 
   public List<Map<String, Object>> rows(String sql, Map<String, ?> params) {
     var query = entities.createNativeQuery(sql, Tuple.class);
-    query.setHint("jakarta.persistence.query.timeout", 10_000);
     for (var parameter : query.getParameters()) {
       query.setParameter(parameter.getName(), parameters(params).get(parameter.getName()));
     }
@@ -82,7 +81,6 @@ public class UserReadJpaRepository {
     args.put("limit", size);
     args.put("offset", (long) page * size);
     var count = entities.createNativeQuery("select count(*) " + fromWhere);
-    count.setHint("jakarta.persistence.query.timeout", 10_000);
     for (var parameter : count.getParameters()) {
       count.setParameter(parameter.getName(), parameters(params).get(parameter.getName()));
     }

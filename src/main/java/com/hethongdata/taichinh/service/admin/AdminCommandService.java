@@ -44,6 +44,7 @@ public class AdminCommandService {
   private final TransactionTemplate tx;
   private final AdminPipelineService pipeline;
   private final AdminAiActionService ai;
+  private final AdminCommandEvents events;
   private final UUID owner=UUID.randomUUID();
   @org.springframework.beans.factory.annotation.Value("${financial.admin.commands.enabled:true}")
   private boolean enabled=true;
@@ -57,9 +58,9 @@ public class AdminCommandService {
   public AdminCommandService(AdminCommandJpaRepository repository,
       ObjectMapper json, IngestionJobService jobs,
       IngestionService ingestion, ValidationJobService validation, Validator validator,
-      PlatformTransactionManager transactions, AdminPipelineService pipeline, AdminAiActionService ai) {
+      PlatformTransactionManager transactions, AdminPipelineService pipeline, AdminAiActionService ai, AdminCommandEvents events) {
     this.repository=repository; this.json=json; this.jobs=jobs;
-    this.ingestion=ingestion; this.pipeline=pipeline; this.ai=ai;
+    this.ingestion=ingestion; this.pipeline=pipeline; this.ai=ai; this.events=events;
     this.validation=validation; this.validator=validator; this.tx=new TransactionTemplate(transactions);
   }
   @PostConstruct void start() {
@@ -103,6 +104,7 @@ public class AdminCommandService {
           && hash.equals(previous.getRequestHash())) return find(previous.getId());
       throw new ResponseStatusException(HttpStatus.CONFLICT,"This resource already has a queued, running, or unresolved command");
     }
+    events.changed(id);
     return find(id);
   }
   private String resource(String action, JsonNode in) {
@@ -182,15 +184,18 @@ public class AdminCommandService {
     if(note==null || note.isBlank() || note.length()>2000) throw new IllegalArgumentException("A review note is required");
     int changed=repository.acknowledge(id, note);
     if(changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only UNKNOWN commands can be acknowledged after checking native runs");
+    events.changed(id);
     return find(id);
   }
   public Command cancel(UUID id,String reason) {
     requireReason(reason);
-    return tx.execute(s -> {
+    Command cancelled = tx.execute(s -> {
       int n=repository.cancelQueued(id, reason);
       if(n!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only queued commands can be cancelled; running native work cannot be interrupted safely");
       return find(id);
     });
+    events.changed(id);
+    return cancelled;
   }
   public Command retry(UUID id,UUID key,String reason,boolean reviewed) {
     requireReason(reason);
@@ -218,6 +223,7 @@ public class AdminCommandService {
       if(command==null) return;
       UUID id=command.getId();
       inFlight.add(id);
+      events.changed(id);
       try {
         JsonNode input=json.readTree(command.getRequestJson());
         Object result=switch(command.getAction()) {
@@ -233,6 +239,7 @@ public class AdminCommandService {
           default -> ai.execute(command.getAction(),input);
         };
         repository.recordSuccess(id, owner, json.writeValueAsString(result));
+        events.changed(id);
       } catch(Exception e) {
         String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
         var result=json.createObjectNode().put("exceptionType",e.getClass().getSimpleName());
@@ -244,6 +251,7 @@ public class AdminCommandService {
         repository.recordFailure(id, owner,
             AdminConsoleReadService.safe(json.getNodeFactory().textNode(message.substring(0,Math.min(2000,message.length())))).asText(),
             result.toString());
+        events.changed(id);
       } finally { inFlight.remove(id); }
     } catch(Exception failure) {
       // No credential/input is logged. A lost result stops its lease and becomes UNKNOWN.
@@ -252,6 +260,7 @@ public class AdminCommandService {
   }
   private void progress(UUID id,JsonNode state) {
     repository.updateProgress(id, owner, AdminConsoleReadService.safe(state).toString());
+    events.changed(id);
   }
   private JsonNode canonical(JsonNode node) {
     if(node.isObject()) {var out=json.createObjectNode();var keys=new TreeSet<String>();node.fieldNames().forEachRemaining(keys::add);for(String k:keys) out.set(k,canonical(node.get(k)));return out;}

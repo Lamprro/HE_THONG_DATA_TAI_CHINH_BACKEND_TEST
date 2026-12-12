@@ -1,3 +1,13 @@
+# 12/12/2026 — Cập nhật tác vụ Admin theo sự kiện và giới hạn truy vấn
+
+Frontend Admin và User đã bỏ tải định kỳ từ các API Java. Tùy chọn 500 bản ghi của lịch sử Admin tải các phần 100 dòng nối tiếp. Nguồn giá trực tiếp từ bên ngoài vẫn cập nhật theo lịch riêng.
+
+Spring MVC mở luồng SSE cho Admin đã xác thực. Sự kiện gửi ID sau khi Java ghi tiến độ hoặc trạng thái lệnh. Lịch sử đang mở dùng API danh sách với rowOnly, ID và bộ lọc hiện tại. SQL chỉ chọn các cột hiển thị và ID của dòng. Frontend trộn các trường mới vào dòng đã tải. Mở trang và tải lại vẫn đọc đầy đủ trang theo bộ lọc. Dòng rời bộ lọc được bỏ khỏi danh sách. Thay đổi ngoài trang, lỗi đọc từng dòng và kết nối SSE vừa nối lại được báo để Admin chủ động đồng bộ trang. Chi tiết đang mở tải đúng tác vụ vừa đổi. Sự kiện giữ trong tiến trình Java hiện tại và chưa có phát lại hoặc đồng bộ qua nhiều instance.
+
+PostgreSQL hủy câu lệnh chạy quá 15 giây trên kết nối ứng dụng. API trả HTTP 503 với mã DB_TIMEOUT để người dùng thử lại. Giới hạn áp dụng cho mỗi câu SQL và độc lập với thời gian chờ lấy kết nối. Kiểm thử đọc trên PostgreSQL xác nhận câu lệnh bị hủy và có thể chạy truy vấn tiếp theo trên cùng kết nối. Kiểm thử Java xác nhận định dạng sự kiện SSE và mã lỗi API. Maven verify theo cấu hình CI có 277 bài qua, 126 bài bỏ qua theo điều kiện. Sau khi thêm phản hồi rút gọn, 34 ca Java liên quan đạt, gồm đọc đúng một dòng trong schema PostgreSQL cô lập. FE User và Admin đã build và đạt lần lượt 21 và 15 bài kiểm thử. Chrome với API giả lập xác nhận một sự kiện làm mới đúng một dòng của trang 500 bản ghi mà không gọi lại các phần của danh sách.
+
+Triển khai Java qua workflow Deploy Spring Boot từ main. Kiểm thử trình duyệt dùng API giả lập. Việc truyền sự kiện qua proxy production cần xác nhận riêng.
+
 # 12/12/2026 — Hoàn tất thay các đường gọi JDBC trực tiếp trong mã chạy
 
 - Đã chuyển 13 repository còn lại. Các truy vấn theo entity dùng JpaRepository và giữ khóa chính theo schema. Các truy vấn động của API User và thao tác nhiều bảng của lưu lượt LLM, forecast và khôi phục tin dùng EntityManager và SQL native bên trong repository. Đã gỡ khai báo trực tiếp starter JDBC. Driver PostgreSQL và thư viện JDBC bắc cầu của Hibernate vẫn là phụ thuộc runtime.

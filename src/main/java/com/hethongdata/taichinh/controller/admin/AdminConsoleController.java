@@ -9,17 +9,21 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/admin/console")
 public class AdminConsoleController {
+  private final AdminCommandEvents commandEvents;
+
   private final AdminConsoleReadService reads;
   private final AdminCommandService commands;
   private final AdminRuntimeService runtime;
   private final NewsLlmService news;
 
   public AdminConsoleController(AdminConsoleReadService reads, AdminCommandService commands,
-      AdminRuntimeService runtime, NewsLlmService news) {
+      AdminRuntimeService runtime, NewsLlmService news, AdminCommandEvents commandEvents) {
+    this.commandEvents = commandEvents;
     this.reads = reads;
     this.commands = commands;
     this.runtime = runtime;
@@ -50,14 +54,22 @@ public class AdminConsoleController {
   @GetMapping("/data/{dataset}") public Map<String,Object> data(@PathVariable String dataset,
       @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size,
       @RequestParam(required=false) String search,@RequestParam(required=false) String runId,
-      @RequestParam(required=false) String status,@RequestParam Map<String,String> parameters) {
+      @RequestParam(required=false) String status,@RequestParam(defaultValue="false") boolean rowOnly,
+      @RequestParam Map<String,String> parameters) {
     var exact=new LinkedHashMap<String,String>(parameters);
-    for(String framework:List.of("page","size","search","runId","status")) exact.remove(framework);
-    return reads.browse(dataset,page,size,search,runId,status,exact);
+    for(String framework:List.of("page","size","search","runId","status","rowOnly")) exact.remove(framework);
+    return rowOnly ? reads.browse(dataset,page,size,search,runId,status,exact,true)
+        : reads.browse(dataset,page,size,search,runId,status,exact);
   }
   @PostMapping("/commands") public ResponseEntity<Command> submit(@RequestBody CommandRequest body) {
     return ResponseEntity.accepted().body(commands.submit(body));
   }
+  @GetMapping(value = "/commands/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+  public ResponseEntity<SseEmitter> commandEvents() {
+    return ResponseEntity.ok().header("Cache-Control", "no-store").header("X-Accel-Buffering", "no")
+        .body(commandEvents.subscribe());
+  }
+
   @GetMapping("/commands/ai")
   public HistoryPage<AiCommandSummary> aiCommands(@RequestParam(defaultValue="0") int page,
       @RequestParam(defaultValue="10") int size, @RequestParam(defaultValue="") String action,

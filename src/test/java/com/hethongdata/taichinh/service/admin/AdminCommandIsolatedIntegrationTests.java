@@ -112,7 +112,7 @@ class AdminCommandIsolatedIntegrationTests {
   @BeforeEach void setup() {
     db.execute("truncate admin_commands,ingestion_runs,securities,metric_definitions,financial_periods,financial_metrics,llm_prompt_templates,ingestion_jobs,data_versions,validation_results,news_articles,data_sources,accounts,roles");
     service=new AdminCommandService(commands,json,jobs,mock(IngestionService.class),mock(ValidationJobService.class),
-        Validation.buildDefaultValidatorFactory().getValidator(),transactions,mock(AdminPipelineService.class),mock(AdminAiActionService.class));
+        Validation.buildDefaultValidatorFactory().getValidator(),transactions,mock(AdminPipelineService.class),mock(AdminAiActionService.class),mock(AdminCommandEvents.class));
   }
   @AfterEach void stop() { if (service != null) service.stop(); }
 
@@ -286,6 +286,26 @@ class AdminCommandIsolatedIntegrationTests {
       assertThat(one.run(job,()->"released")).isEqualTo("released");
     } finally {release.countDown();worker.shutdownNow();}
   }
+  @Test void singleCommandRowUsesTheListFiltersAndReturnsOnlyVisibleFields() {
+    UUID id = UUID.randomUUID();
+    db.update("""
+        insert into admin_commands (id, idempotency_key, request_hash, action, resource_key, reason,
+          request_json, principal, status)
+        values (?, ?, ?, 'RUN_JOB', 'job:test', 'review prices', '{"debug": true}', 'operator', 'QUEUED')
+        """, id, UUID.randomUUID(), "a".repeat(64));
+    var filter = Map.of("id", id.toString());
+    var result = reads().browse("admin_commands", 0, 1, "review", null, "QUEUED", filter, true);
+    var rows = (List<?>) result.get("rows");
+    assertThat(rows).hasSize(1);
+    var row = (com.fasterxml.jackson.databind.JsonNode) rows.getFirst();
+    assertThat(row.path("status").asText()).isEqualTo("QUEUED");
+    assertThat(row.path("id").asText()).isEqualTo(id.toString());
+    assertThat(row.has("request_json")).isFalse();
+    assertThat(row.has("result_json")).isFalse();
+    var filtered = reads().browse("admin_commands", 0, 1, "review", null, "FAILED", filter, true);
+    assertThat((List<?>) filtered.get("rows")).isEmpty();
+  }
+
   private AdminConsoleReadService reads() {
     var entities = SharedEntityManagerCreator.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
     return new AdminConsoleReadService(new AdminConsoleQueryRepository(entities),

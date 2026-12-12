@@ -16,7 +16,7 @@ class AdminWorkerSwitchTests {
   @Test void disabledCommandWorkerCannotClaimExpireOrQueueWork() {
     var repo=mock(AdminCommandJpaRepository.class);var jobs=mock(IngestionJobService.class);
     var service=new AdminCommandService(repo,new ObjectMapper(),jobs,mock(IngestionService.class),mock(ValidationJobService.class),
-        mock(jakarta.validation.Validator.class),mock(org.springframework.transaction.PlatformTransactionManager.class),mock(AdminPipelineService.class),mock(AdminAiActionService.class));
+        mock(jakarta.validation.Validator.class),mock(org.springframework.transaction.PlatformTransactionManager.class),mock(AdminPipelineService.class),mock(AdminAiActionService.class),mock(AdminCommandEvents.class));
     ReflectionTestUtils.setField(service,"enabled",false);
     try {
       service.start();ReflectionTestUtils.invokeMethod(service,"work");ReflectionTestUtils.invokeMethod(service,"leases");

@@ -61,7 +61,7 @@ class AdminConsoleHttpTests {
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration(exclude = DataSourceAutoConfiguration.class)
     @Import({SecurityConfiguration.class, OpenApiConfiguration.class,
-        AdminConsoleController.class, CatalogAdminController.class, AdminRuntimeService.class, SchedulerControls.class,
+        AdminConsoleController.class, AdminCommandEvents.class, CatalogAdminController.class, AdminRuntimeService.class, SchedulerControls.class,
         com.hethongdata.taichinh.controller.admin.LocalAiAdminController.class, AuthController.class, AccountSecurityService.class, ApiExceptionHandler.class})
     static class Config {}
 

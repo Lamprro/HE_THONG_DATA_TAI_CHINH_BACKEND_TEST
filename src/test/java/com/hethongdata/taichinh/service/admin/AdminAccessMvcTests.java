@@ -26,7 +26,7 @@ class AdminAccessMvcTests {
     @Bean Probe probe() { return new Probe(); }
   }
   @RestController static class Probe {
-    @GetMapping({"/api/admin/console/session","/api/admin/validation/rules","/api/admin/llm/templates",
+    @GetMapping({"/api/admin/console/session","/api/admin/console/commands/events","/api/admin/validation/rules","/api/admin/llm/templates",
       "/api/admin/forecasts/configuration","/api/admin/news-recovery/configuration","/api/companies",
       "/api/securities","/api/ingestion-jobs","/api/ingestions","/api/data-sources","/api/raw-payloads",
       "/api/security-job-reconciliation/run","/api/external-financial-data/fetch"})
@@ -51,7 +51,7 @@ class AdminAccessMvcTests {
       context.refresh();
       var mvc=MockMvcBuilders.webAppContextSetup(context)
           .addFilters(context.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
-      for(String path:java.util.List.of("/api/admin/console/session","/api/admin/validation/rules","/api/admin/llm/templates",
+      for(String path:java.util.List.of("/api/admin/console/session","/api/admin/console/commands/events","/api/admin/validation/rules","/api/admin/llm/templates",
           "/api/admin/forecasts/configuration","/api/admin/news-recovery/configuration","/api/companies","/api/securities",
           "/api/ingestion-jobs","/api/ingestions","/api/data-sources","/api/raw-payloads",
           "/api/security-job-reconciliation/run","/api/external-financial-data/fetch")) {

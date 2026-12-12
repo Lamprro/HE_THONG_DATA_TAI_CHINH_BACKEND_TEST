@@ -8,12 +8,15 @@ import com.hethongdata.taichinh.service.user.UserReadSupport.InvalidPaginationEx
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -114,6 +117,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiErrorResponse> unhandledFailure(Exception exception) {
+        if (isDatabaseTimeout(exception)) {
+            LOGGER.warn("Database query timed out");
+            return error(HttpStatus.SERVICE_UNAVAILABLE, "DB_TIMEOUT", null, null,
+                    "Truy vấn dữ liệu quá lâu. Vui lòng thử lại hoặc giảm số bản ghi.");
+        }
         LOGGER.error("Unhandled internal server exception: {}", exception.getMessage(), exception);
         return error(
                 HttpStatus.INTERNAL_SERVER_ERROR,
@@ -127,6 +135,19 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiErrorResponse> explicitStatus(org.springframework.web.server.ResponseStatusException exception) {
         return error(HttpStatus.valueOf(exception.getStatusCode().value()), "REQUEST_STATE", null, null,
                 exception.getReason() == null ? "Request state conflict" : exception.getReason());
+    }
+
+    private static boolean isDatabaseTimeout(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof QueryTimeoutException
+                    || cause instanceof jakarta.persistence.QueryTimeoutException
+                    || cause instanceof org.hibernate.QueryTimeoutException
+                    || cause instanceof SQLTimeoutException
+                    || cause instanceof SQLException sql && "57014".equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Never expose a successful or unknown upstream code as an error response. */

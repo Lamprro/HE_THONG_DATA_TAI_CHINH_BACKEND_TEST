@@ -1,4 +1,4 @@
-package com.hethongdata.taichinh.repository.ingestion;
+package com.hethongdata.taichinh.service.ingestion;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,7 +11,7 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
 
 import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
@@ -21,13 +21,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-@Repository
-public class IngestionRunRepository {
+@Service
+public class IngestionRunPersistenceService {
 
     private final IngestionRunJpaRepository ingestionRuns;
     private final ObjectMapper objectMapper;
 
-    public IngestionRunRepository(
+    public IngestionRunPersistenceService(
             IngestionRunJpaRepository ingestionRuns, ObjectMapper objectMapper) {
         this.ingestionRuns = ingestionRuns;
         this.objectMapper = objectMapper;

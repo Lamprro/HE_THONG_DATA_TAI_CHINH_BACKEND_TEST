@@ -8,6 +8,8 @@ import com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.admin.AdminConsoleQueryRepository;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.*;
+import org.springframework.data.domain.PageImpl;
 import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
@@ -24,18 +26,19 @@ class AdminConsoleSafetyTests {
   static final DatasetFilters EMPTY = filters(null, null, null, null, null);
 
   @Test void rejectsUnknownColumnsAndLongValuesBeforeQueryingRows() {
-    var db = mock(jakarta.persistence.EntityManager.class);
-    var repo = new AdminConsoleQueryRepository(db);
+    var repo = mock(AdminConsoleQueryRepository.class);
+    var service = new AdminConsoleReadService(repo, mock(ValidationResultJpaRepository.class), mock(AccountJpaRepository.class), new ObjectMapper());
     var columns = List.of("id", "severity");
+    when(repo.columns("validation_rules")).thenReturn(columns);
     var filters = filters(null, "FPT", null, null, null);
-    assertThatThrownBy(() -> repo.browse("validation_rules", columns, columns, List.of(),
-        0, 25, null, null, null, filters)).isInstanceOf(IllegalArgumentException.class)
+    assertThatThrownBy(() -> service.browse("validation_rules",
+        0, 25, null, null, null, filters, false)).isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("symbol");
     var tooLong = filters(null, null, null, null, "x".repeat(201));
-    assertThatThrownBy(() -> repo.browse("validation_rules", columns, columns, List.of(),
-        0, 25, null, null, null, tooLong)).isInstanceOf(IllegalArgumentException.class)
+    assertThatThrownBy(() -> service.browse("validation_rules",
+        0, 25, null, null, null, tooLong, false)).isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("200");
-    org.mockito.Mockito.verifyNoInteractions(db);
+    org.mockito.Mockito.verify(repo, org.mockito.Mockito.never()).browseValidationRules(anyList(), any(), any(), any(), any(), anyString(), anyList(), any());
   }
 
   @Test void deniesNonAllowlistedIdentifiersBeforeOpeningDatabase() {
@@ -79,8 +82,12 @@ class AdminConsoleSafetyTests {
       {"id":"%s","dataDomain":"MARKET_PRICE","versionCode":"RUN-1","status":"ACTIVATED","ingestionRunId":"%s"}
       """.formatted(versionId, sourceId)));
     when(repo.findBuildRunDetailJsons(versionId)).thenReturn(List.of());
-    when(repo.queryStorageOutcome("market_prices", versionId, List.of(rawId), "VNM", 1L, "OHLCV", "2026-11-08", "2026-11-29"))
-        .thenReturn(new AdminConsoleQueryRepository.StorageQueryOutcome(0, List.of(), 14, List.of("{\"symbol\":\"VNM\",\"close_price\":\"65000\"}"), Map.of("security_id", "sec-1")));
+    when(repo.columns("market_prices")).thenReturn(List.of("id", "security_id", "data_version_id", "data_source_id", "close_price"));
+    var security = UUID.randomUUID();
+    when(repo.securityIds("VNM")).thenReturn(List.of(security));
+    when(repo.writtenMarketPrices(anyList(), eq(versionId), any())).thenReturn(org.springframework.data.domain.Page.empty());
+    when(repo.existingMarketPrices(anyList(), eq(security), eq(1L), eq("1d"), eq("2026-11-08"), eq("2026-11-29"), any()))
+        .thenReturn(new PageImpl<>(java.util.Collections.nCopies(14, "{\"symbol\":\"VNM\",\"close_price\":\"65000\"}")));
 
     var inspected = service.inspectRun(buildId);
     assertThat(inspected.sourceRun().path("id").asText()).isEqualTo(sourceId.toString());
@@ -99,18 +106,8 @@ class AdminConsoleSafetyTests {
     when(repo.searchableColumns(org.mockito.ArgumentMatchers.eq("validation_rules"), org.mockito.ArgumentMatchers.anyList()))
         .thenReturn(List.of("code", "name", "data_domain", "severity"));
     var filter = filters(null, null, true, "MARKET_PRICE", "ERROR");
-    when(repo.browse(
-        org.mockito.ArgumentMatchers.eq("validation_rules"),
-        org.mockito.ArgumentMatchers.anyList(),
-        org.mockito.ArgumentMatchers.anyList(),
-        org.mockito.ArgumentMatchers.anyList(),
-        org.mockito.ArgumentMatchers.eq(0),
-        org.mockito.ArgumentMatchers.eq(50),
-        org.mockito.ArgumentMatchers.isNull(),
-        org.mockito.ArgumentMatchers.isNull(),
-        org.mockito.ArgumentMatchers.isNull(),
-        org.mockito.ArgumentMatchers.eq(filter)))
-        .thenReturn(new AdminConsoleQueryRepository.BrowseResult(List.of("{\"id\":1,\"code\":\"PRICE_OHLC_VALID\"}"), 1));
+    when(repo.browseValidationRules(anyList(), isNull(), eq(true), eq("MARKET_PRICE"), eq("ERROR"),
+        eq(""), anyList(), any())).thenReturn(new PageImpl<>(List.of("{\"id\":1,\"code\":\"PRICE_OHLC_VALID\"}")));
 
     var page = service.browse("validation_rules", 0, 50, null, null, null, filter, false);
     assertThat(page.get("total")).isEqualTo(1L);

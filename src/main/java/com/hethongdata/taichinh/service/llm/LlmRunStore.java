@@ -3,6 +3,7 @@ package com.hethongdata.taichinh.service.llm;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.LlmRunSummary;
+import com.hethongdata.taichinh.repository.jpa.llm.RunAuditRepository;
 import com.hethongdata.taichinh.repository.jpa.llm.LlmRunJpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -102,7 +103,7 @@ public class LlmRunStore {
             result.put("id",row.get("id").toString()).put("task_code",(String)row.get("task_code"))
                     .set("data",json.read((String)row.get("result_json")));
             result.put("quality_status",(String)row.get("quality_status"))
-                    .put("created_at",((java.sql.Timestamp)row.get("created_at")).toInstant().toString());
+                    .put("created_at",RunAuditRepository.instant(row.get("created_at")).toString());
             try {if(!validations.fingerprint((String)row.get("task_code")).equals(row.get("validation_policy_hash"))) return null;}
             catch(IllegalStateException e) {return null;}
             return (JsonNode)result;

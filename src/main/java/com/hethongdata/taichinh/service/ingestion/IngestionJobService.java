@@ -7,7 +7,6 @@ import com.hethongdata.taichinh.dto.ingestion.IngestionJobResponse;
 import com.hethongdata.taichinh.dto.ingestion.UpdateIngestionJobActivationRequest;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
 import com.hethongdata.taichinh.service.news.NewsWorkflowService;
 import com.hethongdata.taichinh.service.financial.FinancialStatementBuildService;
@@ -36,7 +35,7 @@ public class IngestionJobService {
     private static final Logger LOGGER = LoggerFactory.getLogger(IngestionJobService.class);
     @org.springframework.beans.factory.annotation.Autowired private com.hethongdata.taichinh.service.admin.NativeJobGuard jobGuard;
 
-    private final IngestionJobRepository ingestionJobs;
+    private final IngestionJobPersistenceService ingestionJobs;
     private final IngestionRunJpaRepository ingestionRuns;
     private final IngestionService ingestionService;
     private final RetryBudgetService retryBudgetService;
@@ -52,7 +51,7 @@ public class IngestionJobService {
     private String scheduledJobCodes = "";
 
     public IngestionJobService(
-            IngestionJobRepository ingestionJobs,
+            IngestionJobPersistenceService ingestionJobs,
             IngestionRunJpaRepository ingestionRuns,
             IngestionService ingestionService,
             RetryBudgetService retryBudgetService,

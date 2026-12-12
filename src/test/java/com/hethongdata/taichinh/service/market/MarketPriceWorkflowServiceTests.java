@@ -5,7 +5,7 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.validation.DataVersionLifecycleService;
@@ -22,7 +22,7 @@ import static org.mockito.Mockito.*;
 class MarketPriceWorkflowServiceTests {
     @Test void selectedVersionUsesNativeWriterWithoutScanningOtherPendingVersions() {
         var versions=mock(DataVersionJpaRepository.class);var raws=mock(RawPayloadJpaRepository.class);
-        var runs=mock(IngestionRunRepository.class);var writes=mock(MarketPriceWorkflowPersistenceService.class);
+        var runs=mock(IngestionRunPersistenceService.class);var writes=mock(MarketPriceWorkflowPersistenceService.class);
         var lifecycle=mock(DataVersionLifecycleService.class);var job=mock(IngestionJobEntity.class);
         var version=version();var raw=mock(RawPayloadEntity.class);var run=run();
         when(job.getCode()).thenReturn(MarketPriceWorkflowService.WORKFLOW);
@@ -49,7 +49,7 @@ class MarketPriceWorkflowServiceTests {
     void rejectsFailedVersionAndContinuesWithNextVersion() {
         DataVersionJpaRepository versions = mock(DataVersionJpaRepository.class);
         RawPayloadJpaRepository raws = mock(RawPayloadJpaRepository.class);
-        IngestionRunRepository runs = mock(IngestionRunRepository.class);
+        IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
         MarketPriceWorkflowPersistenceService writes = mock(MarketPriceWorkflowPersistenceService.class);
         DataVersionLifecycleService lifecycle = mock(DataVersionLifecycleService.class);
         IngestionJobEntity job = mock(IngestionJobEntity.class);

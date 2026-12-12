@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service;
 
-import com.hethongdata.taichinh.repository.support.DatabaseProbeRepository;
+import com.hethongdata.taichinh.repository.jpa.admin.DatabaseProbeRepository;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.concurrent.*;
@@ -56,7 +56,7 @@ public class DatabaseHealthService {
 
   private DatabaseHealth probeDatabase() {
     try {
-      return probeRepository.probe(timeout)
+      return probeRepository.probe() == 1
           ? new DatabaseHealth("UP", null) : down("PROBE_FAILED");
     } catch (Exception e) {
       return down("CONNECTION_UNAVAILABLE");

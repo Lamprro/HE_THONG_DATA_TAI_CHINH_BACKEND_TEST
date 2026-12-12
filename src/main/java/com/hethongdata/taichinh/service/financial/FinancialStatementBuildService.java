@@ -7,7 +7,7 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.validation.DataVersionLifecycleService;
@@ -39,14 +39,14 @@ public class FinancialStatementBuildService {
 
     private final DataVersionJpaRepository versions;
     private final RawPayloadJpaRepository rawPayloads;
-    private final IngestionRunRepository ingestionRuns;
+    private final IngestionRunPersistenceService ingestionRuns;
     private final FinancialStatementBuildPersistenceService writes;
     private final DataVersionLifecycleService lifecycle;
 
     public FinancialStatementBuildService(
             DataVersionJpaRepository versions,
             RawPayloadJpaRepository rawPayloads,
-            IngestionRunRepository ingestionRuns,
+            IngestionRunPersistenceService ingestionRuns,
             FinancialStatementBuildPersistenceService writes,
             DataVersionLifecycleService lifecycle) {
         this.versions = versions;

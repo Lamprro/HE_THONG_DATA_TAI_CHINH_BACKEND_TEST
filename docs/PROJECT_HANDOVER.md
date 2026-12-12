@@ -1,3 +1,11 @@
+# 12/12/2026 — Thống nhất Spring Data JPA
+
+Trong repository/jpa có 45 interface kế thừa JpaRepository. Hai repository dự báo và tin kế thừa qua RunAuditRepository (@NoRepositoryBean). Bỏ NativeQueries và các lớp gọi EntityManager trực tiếp. Truy vấn PostgreSQL đặc thù vẫn dùng @Query(nativeQuery = true). Admin dùng truy vấn cố định theo tập dữ liệu, tham số có kiểu và Pageable. Chế độ rowOnly yêu cầu UUID và giữ bộ lọc. Ba lớp xử lý nghiệp vụ nguồn, job, lượt chạy chuyển về service/ingestion. NativeJobGuard giữ transaction khóa riêng và tạm dừng transaction này khi thực thi công việc.
+
+LayeringRulesTests kiểm tra cấu trúc repository. Maven clean test đạt 300, bỏ qua 135. Bản sao cô lập đạt 34 ca về Admin, khóa, health, lịch sử attempts và phân lớp. PostgreSQL EXPLAIN được 90 câu trên cấu trúc bảng tạm cho 23 tập đang có. Hai bảng cũ llm_run_attempts và llm_validation_rounds không có trong schema đối chiếu. Chưa đo hiệu năng dữ liệu lớn.
+
+Trong quá trình chuyển đổi, các bộ riêng với schema cô lập và Gemini giả lập đạt 53 dự báo, 21 phân tích tin và 5 khôi phục tin. Bỏ qua LIVE_P06. Log test có cảnh báo scheduler khi mock Redis chưa sẵn sàng và worker không có bảng admin_commands trong schema AI. Chưa nghiệm thu scheduler trên production.
+
 # 12/12/2026 — Tinh gọn đăng nhập
 
 POST /api/auth/login và /register trả thêm user theo định dạng của GET /api/auth/me. Đã bỏ GET /api/admin/console/session và DTO trùng. Giữ kiểm tra JWT, quyền ADMIN và thu hồi token qua Redis. Triển khai FE 17e35d4 trước Java để FE cũ không gọi endpoint đã gỡ. FE mới dùng /me khi khôi phục phiên User hoặc nhận phản hồi chỉ có token từ backend cũ.

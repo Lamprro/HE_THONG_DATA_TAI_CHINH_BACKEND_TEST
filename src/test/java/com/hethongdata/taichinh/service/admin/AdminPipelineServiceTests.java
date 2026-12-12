@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.*;
 import com.hethongdata.taichinh.dto.ingestion.*;
 import com.hethongdata.taichinh.entity.ingestion.*;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.*;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.*;
@@ -19,7 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class AdminPipelineServiceTests {
   final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
   final IngestionService ingest=mock(IngestionService.class);final ValidationJobService validation=mock(ValidationJobService.class);
-  final IngestionJobService jobs=mock(IngestionJobService.class);final IngestionJobRepository definitions=mock(IngestionJobRepository.class);
+  final IngestionJobService jobs=mock(IngestionJobService.class);final IngestionJobPersistenceService definitions=mock(IngestionJobPersistenceService.class);
   final RawPayloadJpaRepository raws=mock(RawPayloadJpaRepository.class);final IngestionRunJpaRepository runs=mock(IngestionRunJpaRepository.class);
   final DataVersionJpaRepository versions=mock(DataVersionJpaRepository.class);
   final AdminPipelineService service=new AdminPipelineService(ingest,validation,jobs,definitions,raws,runs,versions,json);

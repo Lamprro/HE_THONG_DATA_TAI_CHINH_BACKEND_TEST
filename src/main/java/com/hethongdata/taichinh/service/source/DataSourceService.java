@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.source;
 import com.hethongdata.taichinh.common.AppParams;
 import com.hethongdata.taichinh.dto.source.DataSourceDtos.DataSourceRequest;
 import com.hethongdata.taichinh.dto.source.DataSourceDtos.DataSourceResponse;
-import com.hethongdata.taichinh.repository.ingestion.DataSourceRepository;
+import com.hethongdata.taichinh.service.ingestion.DataSourcePersistenceService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,9 +12,9 @@ import java.util.List;
 
 @Service
 public class DataSourceService {
-    private final DataSourceRepository dataSources;
+    private final DataSourcePersistenceService dataSources;
 
-    public DataSourceService(DataSourceRepository dataSources) {
+    public DataSourceService(DataSourcePersistenceService dataSources) {
         this.dataSources = dataSources;
     }
 

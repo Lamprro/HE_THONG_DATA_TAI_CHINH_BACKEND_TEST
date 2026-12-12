@@ -3,6 +3,7 @@ package com.hethongdata.taichinh.service.forecast;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.forecast.*;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos.*;
+import com.hethongdata.taichinh.repository.jpa.llm.RunAuditRepository;
 import com.hethongdata.taichinh.repository.jpa.forecast.ForecastRunJpaRepository;
 import com.hethongdata.taichinh.service.llm.*;
 import java.time.LocalDate;
@@ -293,7 +294,7 @@ public class ForecastRunStore {
         (Integer) r.get("output_tokens"),
         (Integer) r.get("latency_ms"),
         Objects.toString(r.get("error_message"), null),
-        ((java.sql.Timestamp) r.get("created_at")).toInstant(),
+        RunAuditRepository.instant(r.get("created_at")),
         r.get("request_payload") == null ? null : json.read(r.get("request_payload").toString()),
         r.get("response_payload") == null ? null : json.read(r.get("response_payload").toString()),
         attempts,
@@ -335,9 +336,9 @@ public class ForecastRunStore {
               run,
               (UUID) r.get("company_id"),
               security,
-              ((java.sql.Date) r.get("as_of_date")).toLocalDate(),
-              ((java.sql.Date) r.get("forecast_period_start")).toLocalDate(),
-              ((java.sql.Date) r.get("forecast_period_end")).toLocalDate(),
+              LocalDate.parse(r.get("as_of_date").toString()),
+              LocalDate.parse(r.get("forecast_period_start").toString()),
+              LocalDate.parse(r.get("forecast_period_end").toString()),
               r.get("target_scope").toString(),
               r.get("quality_status").toString(),
               json.read(r.get("result_json").toString())));

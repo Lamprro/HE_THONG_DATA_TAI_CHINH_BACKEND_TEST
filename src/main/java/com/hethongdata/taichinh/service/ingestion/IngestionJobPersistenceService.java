@@ -1,4 +1,4 @@
-package com.hethongdata.taichinh.repository.ingestion;
+package com.hethongdata.taichinh.service.ingestion;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.common.AppParams;
@@ -7,20 +7,20 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.repository.jpa.ingestion.DataSourceJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionJobJpaRepository;
 
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-@Repository
-public class IngestionJobRepository {
+@Service
+public class IngestionJobPersistenceService {
 
     private final IngestionJobJpaRepository ingestionJobs;
     private final DataSourceJpaRepository dataSources;
 
-    public IngestionJobRepository(
+    public IngestionJobPersistenceService(
             IngestionJobJpaRepository ingestionJobs, DataSourceJpaRepository dataSources) {
         this.ingestionJobs = ingestionJobs;
         this.dataSources = dataSources;

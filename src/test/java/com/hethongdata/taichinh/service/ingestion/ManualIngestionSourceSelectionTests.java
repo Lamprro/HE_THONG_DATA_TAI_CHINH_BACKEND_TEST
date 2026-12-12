@@ -5,7 +5,6 @@ import com.hethongdata.taichinh.application.port.ExternalFinancialDataPort;
 import com.hethongdata.taichinh.application.port.model.ExternalOperation;
 import com.hethongdata.taichinh.dto.ingestion.ManualIngestionRequest;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
-import com.hethongdata.taichinh.repository.ingestion.*;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
@@ -13,8 +12,8 @@ import static org.mockito.Mockito.*;
 
 class ManualIngestionSourceSelectionTests {
     final ExternalFinancialDataPort port = mock(ExternalFinancialDataPort.class);
-    final DataSourceRepository sources = mock(DataSourceRepository.class);
-    final IngestionRunRepository runs = mock(IngestionRunRepository.class);
+    final DataSourcePersistenceService sources = mock(DataSourcePersistenceService.class);
+    final IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
     final IngestionService service = new IngestionService(port, sources, runs,
             mock(com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository.class), mock(IngestionCompletionService.class),
             new ChecksumService(), new ObjectMapper());

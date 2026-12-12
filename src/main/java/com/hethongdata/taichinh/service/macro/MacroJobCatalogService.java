@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.macro;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.common.AppParams;
 import com.hethongdata.taichinh.entity.validation.ValidationRuleEntity;
-import com.hethongdata.taichinh.repository.ingestion.*;
+import com.hethongdata.taichinh.service.ingestion.*;
 import com.hethongdata.taichinh.repository.jpa.macro.MacroSeriesJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationRuleJpaRepository;
 import org.springframework.stereotype.Service;
@@ -15,15 +15,15 @@ import java.util.*;
 /** Seeds only macro sources/jobs/rule; never refreshes unrelated NEWS or equity job definitions. */
 @Service
 public class MacroJobCatalogService {
-    private final DataSourceRepository sources;
-    private final IngestionJobRepository jobs;
+    private final DataSourcePersistenceService sources;
+    private final IngestionJobPersistenceService jobs;
     private final ValidationRuleJpaRepository rules;
     private final MacroSeriesJpaRepository repo;
     private final ObjectMapper mapper;
 
     public MacroJobCatalogService(
-            DataSourceRepository sources,
-            IngestionJobRepository jobs,
+            DataSourcePersistenceService sources,
+            IngestionJobPersistenceService jobs,
             ValidationRuleJpaRepository rules,
             MacroSeriesJpaRepository repo,
             ObjectMapper mapper) {

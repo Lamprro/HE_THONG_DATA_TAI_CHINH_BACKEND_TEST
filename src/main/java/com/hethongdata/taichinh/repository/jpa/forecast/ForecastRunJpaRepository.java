@@ -1,100 +1,55 @@
 package com.hethongdata.taichinh.repository.jpa.forecast;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.hethongdata.taichinh.repository.jpa.llm.LlmRunJpaRepository;
-import com.hethongdata.taichinh.service.llm.LlmGateway;
-import com.hethongdata.taichinh.service.llm.LlmJson;
-import com.hethongdata.taichinh.service.llm.LlmPromptCatalog;
+import com.hethongdata.taichinh.repository.jpa.llm.RunAuditRepository;
 import java.time.LocalDate;
 import java.util.*;
-import com.hethongdata.taichinh.repository.jpa.NativeQueries;
-import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.repository.query.Param;
 
-@Repository
-public class ForecastRunJpaRepository {
-  private final NativeQueries db;
+public interface ForecastRunJpaRepository extends RunAuditRepository {
+  @Query(value = """
+      SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(concat('forecast:',cast(:security as text)),0))
+      """, nativeQuery = true)
+  Integer lock(@Param("security") UUID security);
 
-  public ForecastRunJpaRepository(EntityManager entities) {
-    this.db = new NativeQueries(entities);
-  }
+  @Query(value = """
+      SELECT id,llm_run_id,validation_round_id FROM llm_results WHERE source_domain='FINANCIAL' AND security_id=:securityId AND input_hash=:hash ORDER BY is_current DESC,created_at DESC LIMIT 1
+      """, nativeQuery = true)
+  List<Map<String, Object>> findCached(@Param("securityId") UUID securityId, @Param("hash") String hash);
 
-  public void lock(UUID security) {
-    db.maps("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(?1,0))", "forecast:" + security);
-  }
+  @Modifying
+  @Query(value = """
+      UPDATE llm_runs SET status='FAILED',finished_at=now(),error_message='RUN_LEASE_EXPIRED' WHERE security_id=:securityId AND news_article_id IS NULL AND status='RUNNING' AND created_at<now()-interval '10 minutes'
+      """, nativeQuery = true)
+  void expireRunning(@Param("securityId") UUID securityId);
 
-  public List<Map<String, Object>> findCached(UUID securityId, String hash) {
-    return db.maps(
-        "SELECT id,llm_run_id,validation_round_id FROM llm_results WHERE source_domain='FINANCIAL' AND"
-            + " security_id=?1 AND input_hash=?2 ORDER BY is_current DESC,created_at DESC LIMIT 1",
-        securityId,
-        hash);
-  }
+  @Query(value = """
+      SELECT id FROM llm_runs WHERE security_id=:securityId AND news_article_id IS NULL AND status IN ('RUNNING','PENDING_VALIDATION')
+      """, nativeQuery = true)
+  List<UUID> findActiveRuns(@Param("securityId") UUID securityId);
 
-  public void expireRunning(UUID securityId) {
-    db.update(
-        "UPDATE llm_runs SET status='FAILED',finished_at=now(),error_message='RUN_LEASE_EXPIRED'"
-            + " WHERE security_id=?1 AND news_article_id IS NULL AND status='RUNNING' AND"
-            + " created_at<now()-interval '10 minutes'",
-        securityId);
-  }
+  @Query(value = """
+      SELECT count(*) FROM llm_runs WHERE security_id=:securityId AND input_hash=:hash AND status IN ('FAILED','REJECTED')
+      """, nativeQuery = true)
+  int countFailed(@Param("securityId") UUID securityId, @Param("hash") String hash);
 
-  public List<UUID> findActiveRuns(UUID securityId) {
-    return db.list(
-        "SELECT id FROM llm_runs WHERE security_id=?1 AND news_article_id IS NULL AND status IN"
-            + " ('RUNNING','PENDING_VALIDATION')",
-        UUID.class,
-        securityId);
-  }
+  @Modifying
+  @Query(value = """
+      INSERT INTO llm_runs(id,operation_type,provider,model_name,prompt_version,status,input_hash,request_metadata,response_metadata,created_at,prompt_template_id,task_code,company_id,security_id,request_payload) VALUES (:run,'FINANCIAL_EXPLAIN','GEMINI',:model,:version,'RUNNING',:hash,cast(:metadataJson AS jsonb),cast('{}' as jsonb),now(),:templateId,:task,:companyId,:securityId,cast(:requestJson AS jsonb))
+      """, nativeQuery = true)
+  void insertRunning(@Param("run") UUID run,
+      @Param("model") String model,
+      @Param("version") String version,
+      @Param("hash") String hash,
+      @Param("metadataJson") String metadataJson,
+      @Param("templateId") UUID templateId,
+      @Param("task") String task,
+      @Param("companyId") UUID companyId,
+      @Param("securityId") UUID securityId,
+      @Param("requestJson") String requestJson);
 
-  public int countFailed(UUID securityId, String hash) {
-    Integer count =
-        db.required(
-            "SELECT count(*) FROM llm_runs WHERE security_id=?1 AND input_hash=?2 AND status IN"
-                + " ('FAILED','REJECTED')",
-            Integer.class,
-            securityId,
-            hash);
-    return count == null ? 0 : count;
-  }
-
-  public void insertRunning(
-      UUID run,
-      String model,
-      String version,
-      String hash,
-      String metadataJson,
-      UUID templateId,
-      String task,
-      UUID companyId,
-      UUID securityId,
-      String requestJson) {
-    db.update(
-        "INSERT INTO"
-            + " llm_runs(id,operation_type,provider,model_name,prompt_version,status,input_hash,request_metadata,response_metadata,created_at,prompt_template_id,task_code,company_id,security_id,request_payload)"
-            + " VALUES"
-            + " (?1,'FINANCIAL_EXPLAIN','GEMINI',?2,?3,'RUNNING',?4,cast(?5 AS jsonb),'{}'::jsonb,now(),?6,?7,?8,?9,cast(?10 AS jsonb))",
-        run,
-        model,
-        version,
-        hash,
-        metadataJson,
-        templateId,
-        task,
-        companyId,
-        securityId,
-        requestJson);
-  }
-
-  public void appendAttempt(LlmJson json, UUID run, JsonNode request, LlmGateway.Attempt attempt) {
-    LlmRunJpaRepository.appendAttempt(db, json, run, request, attempt);
-  }
-
-  public List<JsonNode> readAttempts(LlmJson json, UUID run) {
-    return LlmRunJpaRepository.readAttempts(db, json, run);
-  }
-
-  public boolean stage(
+  default boolean stage(
       UUID run,
       String envelopeJson,
       String outputText,
@@ -103,272 +58,160 @@ public class ForecastRunJpaRepository {
       Integer outputTokens,
       int latency,
       String selectedModel) {
-    return db.update(
-            "UPDATE llm_runs SET"
-                + " status='PENDING_VALIDATION',response_payload=cast(?1 AS jsonb),response_text=?2,http_status=?3,input_tokens=?4,output_tokens=?5,latency_ms=?6,model_name=coalesce(?7,model_name)"
-                + " WHERE id=?8 AND status='RUNNING'",
-            envelopeJson,
-            outputText,
-            httpStatus,
-            inputTokens,
-            outputTokens,
-            latency,
-            selectedModel,
-            run)
-        == 1;
+    return stageCount(run, envelopeJson, outputText, httpStatus, inputTokens, outputTokens, latency, selectedModel) == 1;
   }
 
-  public void fail(UUID run, String error) {
-    db.update(
-        "UPDATE llm_runs SET status='FAILED',finished_at=now(),error_message=?1 WHERE id=?2 AND"
-            + " status='RUNNING'",
-        error,
-        run);
-  }
+  @Modifying
+  @Query(value = """
+      UPDATE llm_runs SET status='PENDING_VALIDATION',response_payload=cast(:envelopeJson AS jsonb),response_text=:outputText,http_status=:httpStatus,input_tokens=:inputTokens,output_tokens=:outputTokens,latency_ms=:latency,model_name=coalesce(:selectedModel,model_name) WHERE id=:run AND status='RUNNING'
+      """, nativeQuery = true)
+  int stageCount(@Param("run") UUID run,
+      @Param("envelopeJson") String envelopeJson,
+      @Param("outputText") String outputText,
+      @Param("httpStatus") int httpStatus,
+      @Param("inputTokens") Integer inputTokens,
+      @Param("outputTokens") Integer outputTokens,
+      @Param("latency") int latency,
+      @Param("selectedModel") String selectedModel);
 
-  public List<Map<String, Object>> findForecastRunById(UUID run, String task) {
-    return db.maps("SELECT * FROM llm_runs WHERE id=?1 AND task_code=?2", run, task);
-  }
+  @Modifying
+  @Query(value = """
+      UPDATE llm_runs SET status='FAILED',finished_at=now(),error_message=:error WHERE id=:run AND status='RUNNING'
+      """, nativeQuery = true)
+  void fail(@Param("run") UUID run, @Param("error") String error);
 
-  public List<Map<String, Object>> findForecastRunByIdForUpdate(UUID run) {
-    return db.maps("SELECT * FROM llm_runs WHERE id=?1 FOR UPDATE", run);
-  }
+  @Query(value = """
+      SELECT * FROM llm_runs WHERE id=:run AND task_code=:task
+      """, nativeQuery = true)
+  List<Map<String, Object>> findForecastRunById(@Param("run") UUID run, @Param("task") String task);
 
-  public List<LlmPromptCatalog.Template> findTemplateById(UUID templateId, String task, LlmJson json) {
-    return db.project(
-        "SELECT * FROM llm_prompt_templates WHERE id=?1",
-        r ->
-            new LlmPromptCatalog.Template(
-                r.get("id", UUID.class),
-                task,
-                NativeQueries.text(r.get("version")),
-                NativeQueries.text(r.get("system_prompt")),
-                json.read(NativeQueries.text(r.get("request_schema"))),
-                json.read(NativeQueries.text(r.get("response_schema"))),
-                NativeQueries.text(r.get("checksum"))),
-        templateId);
-  }
+  @Query(value = """
+      SELECT * FROM llm_runs WHERE id=:run FOR UPDATE
+      """, nativeQuery = true)
+  List<Map<String, Object>> findForecastRunByIdForUpdate(@Param("run") UUID run);
 
-  public boolean countActiveTemplate(UUID templateId, String checksum) {
-    Integer count =
-        db.required(
-            "SELECT count(*) FROM llm_prompt_templates WHERE id=?1 AND enabled AND checksum=?2",
-            Integer.class,
-            templateId,
-            checksum);
-    return count != null && count == 1;
-  }
+  @Query(value = """
+      SELECT id FROM llm_results WHERE llm_run_id=:run AND is_current
+      """, nativeQuery = true)
+  List<UUID> findCurrentResultIds(@Param("run") UUID run);
 
-  public List<UUID> findCurrentResultIds(UUID run) {
-    return db.list(
-        "SELECT id FROM llm_results WHERE llm_run_id=?1 AND is_current", UUID.class, run);
-  }
+  @Modifying
+  @Query(value = """
+      UPDATE llm_runs SET status=:status,finished_at=now(),validation_round_id=:round,validation_errors=cast(:errorsJson AS jsonb),error_message=:errorMessage WHERE id=:run
+      """, nativeQuery = true)
+  void updatePendingValidationRun(@Param("run") UUID run,
+      @Param("status") String status,
+      @Param("round") UUID round,
+      @Param("errorsJson") String errorsJson,
+      @Param("errorMessage") String errorMessage);
 
-  public void updatePendingValidationRun(
-      UUID run,
-      String status,
-      UUID round,
-      String errorsJson,
-      String errorMessage) {
-    db.update(
-        "UPDATE llm_runs SET"
-            + " status=?1,finished_at=now(),validation_round_id=?2,validation_errors=cast(?3 AS jsonb),error_message=?4"
-            + " WHERE id=?5",
-        status,
-        round,
-        errorsJson,
-        errorMessage,
-        run);
-  }
+  @Modifying
+  @Query(value = """
+      UPDATE llm_runs SET validation_round_id=:round WHERE id=:run
+      """, nativeQuery = true)
+  void updateValidationRound(@Param("run") UUID run, @Param("round") UUID round);
 
-  public void updateValidationRound(UUID run, UUID round) {
-    db.update("UPDATE llm_runs SET validation_round_id=?1 WHERE id=?2", round, run);
-  }
+  @Modifying
+  @Query(value = """
+      UPDATE llm_results SET validation_round_id=:round,validation_policy_hash=:policy,input_hash=:hash,quality_status=:qualityStatus WHERE llm_run_id=:run
+      """, nativeQuery = true)
+  void updateResultOnSuccess(@Param("run") UUID run,
+      @Param("round") UUID round,
+      @Param("policy") String policy,
+      @Param("hash") String hash,
+      @Param("qualityStatus") String qualityStatus);
 
-  public void demoteResultAndFailRun(UUID run, String status, String errorsJson, String errorMessage) {
-    db.update("UPDATE llm_results SET is_current=false WHERE llm_run_id=?1", run);
-    db.update(
-        "UPDATE llm_runs SET status=?1,validation_errors=cast(?2 AS jsonb),error_message=?3 WHERE id=?4",
-        status,
-        errorsJson,
-        errorMessage,
-        run);
-  }
+  @Query(value = """
+      SELECT count(*) FROM llm_results WHERE llm_run_id=:run OR (security_id=:security AND task_code=:task AND forecast_period_end=:periodEnd AND target_scope=:targetScope AND is_current)
+      """, nativeQuery = true)
+  int countSupersededResults(@Param("run") UUID run,
+      @Param("security") UUID security,
+      @Param("task") String task,
+      @Param("periodEnd") LocalDate periodEnd,
+      @Param("targetScope") String targetScope);
 
-  public void updateResultOnSuccess(
-      UUID run,
-      UUID round,
-      String policy,
-      String hash,
-      String qualityStatus) {
-    db.update(
-        "UPDATE llm_results SET validation_round_id=?1,validation_policy_hash=?2,input_hash=?3,quality_status=?4 WHERE"
-            + " llm_run_id=?5",
-        round,
-        policy,
-        hash,
-        qualityStatus,
-        run);
-  }
+  @Query(value = """
+      SELECT count(*) FROM llm_results WHERE source_domain='FINANCIAL' AND security_id=:security AND task_code=:task AND forecast_period_end=:periodEnd AND target_scope=:targetScope AND is_current AND as_of_date>:asOfDate
+      """, nativeQuery = true)
+  int countNewerCutoffResults(@Param("security") UUID security,
+      @Param("task") String task,
+      @Param("periodEnd") LocalDate periodEnd,
+      @Param("targetScope") String targetScope,
+      @Param("asOfDate") LocalDate asOfDate);
 
-  public int countSupersededResults(
-      UUID run,
-      UUID security,
-      String task,
-      LocalDate periodEnd,
-      String targetScope) {
-    Integer count =
-        db.required(
-            "SELECT count(*) FROM llm_results WHERE llm_run_id=?1 OR (security_id=?2 AND"
-                + " task_code=?3 AND forecast_period_end=?4 AND target_scope=?5 AND is_current)",
-            Integer.class,
-            run,
-            security,
-            task,
-            periodEnd,
-            targetScope);
-    return count == null ? 0 : count;
-  }
+  @Modifying
+  @Query(value = """
+      UPDATE llm_results SET is_current=false WHERE source_domain='FINANCIAL' AND security_id=:security AND task_code=:task AND forecast_period_end=:periodEnd AND target_scope=:targetScope AND is_current
+      """, nativeQuery = true)
+  void retireCurrentResults(@Param("security") UUID security,
+      @Param("task") String task,
+      @Param("periodEnd") LocalDate periodEnd,
+      @Param("targetScope") String targetScope);
 
-  public int countNewerCutoffResults(
-      UUID security,
-      String task,
-      LocalDate periodEnd,
-      String targetScope,
-      LocalDate asOfDate) {
-    Integer count =
-        db.required(
-            "SELECT count(*) FROM llm_results WHERE source_domain='FINANCIAL' AND security_id=?1"
-                + " AND task_code=?2 AND forecast_period_end=?3 AND target_scope=?4 AND is_current AND as_of_date>?5",
-            Integer.class,
-            security,
-            task,
-            periodEnd,
-            targetScope,
-            asOfDate);
-    return count == null ? 0 : count;
-  }
+  @Modifying
+  @Query(value = """
+      INSERT INTO llm_results(id,llm_run_id,prompt_template_id,task_code,source_domain,company_id,security_id,as_of_date,source_hash,input_hash,schema_version,overview,result_json,quality_status,validation_round_id,validation_policy_hash,forecast_period_start,forecast_period_end,target_scope,is_current) VALUES (:id,:run,:templateId,:task,'FINANCIAL',:companyId,:securityId,:asOfDate,:sourceHash,:inputHash,:schemaVersion,:overview,cast(:resultJson AS jsonb),:qualityStatus,:round,:policy,:periodStart,:periodEnd,:targetScope,:publish)
+      """, nativeQuery = true)
+  void insertResult(@Param("id") UUID id,
+      @Param("run") UUID run,
+      @Param("templateId") UUID templateId,
+      @Param("task") String task,
+      @Param("companyId") UUID companyId,
+      @Param("securityId") UUID securityId,
+      @Param("asOfDate") LocalDate asOfDate,
+      @Param("sourceHash") String sourceHash,
+      @Param("inputHash") String inputHash,
+      @Param("schemaVersion") String schemaVersion,
+      @Param("overview") String overview,
+      @Param("resultJson") String resultJson,
+      @Param("qualityStatus") String qualityStatus,
+      @Param("round") UUID round,
+      @Param("policy") String policy,
+      @Param("periodStart") LocalDate periodStart,
+      @Param("periodEnd") LocalDate periodEnd,
+      @Param("targetScope") String targetScope,
+      @Param("publish") boolean publish);
 
-  public void retireCurrentResults(
-      UUID security,
-      String task,
-      LocalDate periodEnd,
-      String targetScope) {
-    db.update(
-        "UPDATE llm_results SET is_current=false WHERE source_domain='FINANCIAL' AND security_id=?1"
-            + " AND task_code=?2 AND forecast_period_end=?3 AND target_scope=?4 AND is_current",
-        security,
-        task,
-        periodEnd,
-        targetScope);
-  }
+  @Modifying
+  @Query(value = """
+      UPDATE llm_runs SET status='SUCCESS',validation_errors=cast('[]' as jsonb),error_message=null WHERE id=:run
+      """, nativeQuery = true)
+  void updateRunSuccess(@Param("run") UUID run);
 
-  public void insertResult(
-      UUID id,
-      UUID run,
-      UUID templateId,
-      String task,
-      UUID companyId,
-      UUID securityId,
-      LocalDate asOfDate,
-      String sourceHash,
-      String inputHash,
-      String schemaVersion,
-      String overview,
-      String resultJson,
-      String qualityStatus,
-      UUID round,
-      String policy,
-      LocalDate periodStart,
-      LocalDate periodEnd,
-      String targetScope,
-      boolean publish) {
-    db.update(
-        "INSERT INTO"
-            + " llm_results(id,llm_run_id,prompt_template_id,task_code,source_domain,company_id,security_id,as_of_date,source_hash,input_hash,schema_version,overview,result_json,quality_status,validation_round_id,validation_policy_hash,forecast_period_start,forecast_period_end,target_scope,is_current)"
-            + " VALUES (?1,?2,?3,?4,'FINANCIAL',?5,?6,?7,?8,?9,?10,?11,cast(?12 AS jsonb),?13,?14,?15,?16,?17,?18,?19)",
-        id,
-        run,
-        templateId,
-        task,
-        companyId,
-        securityId,
-        asOfDate,
-        sourceHash,
-        inputHash,
-        schemaVersion,
-        overview,
-        resultJson,
-        qualityStatus,
-        round,
-        policy,
-        periodStart,
-        periodEnd,
-        targetScope,
-        publish);
-  }
+  @Query(value = """
+      SELECT cast(row_to_json(v) as text) FROM validation_results v WHERE llm_run_id=:runId ORDER BY checked_at,rule_code
+      """, nativeQuery = true)
+  List<String> findValidationResultsJson(@Param("runId") UUID runId);
 
-  public void updateRunSuccess(UUID run) {
-    db.update(
-        "UPDATE llm_runs SET status='SUCCESS',validation_errors='[]'::jsonb,error_message=null"
-            + " WHERE id=?1",
-        run);
-  }
+  @Query(value = """
+      SELECT r.* FROM llm_results r JOIN llm_prompt_templates t ON t.id=r.prompt_template_id AND t.enabled WHERE r.source_domain='FINANCIAL' AND r.security_id=:security AND r.is_current AND r.validation_policy_hash=:policy AND r.validation_round_id IS NOT NULL AND (cast(:periodEnd AS date) IS NULL OR r.forecast_period_end=cast(:periodEnd AS date)) ORDER BY r.as_of_date DESC,r.created_at DESC LIMIT greatest(1,least(50,:limit))
+      """, nativeQuery = true)
+  List<Map<String, Object>> findResults(@Param("security") UUID security,
+      @Param("policy") String policy,
+      @Param("periodEnd") LocalDate periodEnd,
+      @Param("limit") int limit);
 
-  public List<String> findValidationResultsJson(UUID runId) {
-    return db.project(
-        "SELECT row_to_json(v)::text FROM validation_results v WHERE llm_run_id=?1 ORDER BY"
-            + " checked_at,rule_code",
-        rs -> NativeQueries.text(rs.get(0)),
-        runId);
-  }
+  @Query(value = """
+      SELECT cast(request_metadata as text) FROM llm_runs WHERE id=:run
+      """, nativeQuery = true)
+  String findRequestMetadata(@Param("run") UUID run);
 
-  public List<Map<String, Object>> findResults(
-      UUID security,
-      String policy,
-      LocalDate periodEnd,
-      int limit) {
-    return db.maps(
-        "SELECT r.* FROM llm_results r JOIN llm_prompt_templates t ON t.id=r.prompt_template_id"
-            + " AND t.enabled WHERE r.source_domain='FINANCIAL' AND r.security_id=?1 AND"
-            + " r.is_current AND r.validation_policy_hash=?2 AND r.validation_round_id IS NOT"
-            + " NULL AND (cast(?3 AS date) IS NULL OR r.forecast_period_end=cast(?4 AS date)) ORDER BY r.as_of_date DESC,r.created_at DESC LIMIT ?5",
-        security,
-        policy,
-        periodEnd,
-        periodEnd,
-        Math.max(1, Math.min(50, limit)));
-  }
+  @Query(value = """
+      SELECT (request_metadata->'forecast_request')::text FROM llm_runs
+      WHERE id=:run AND task_code=:task AND status IN ('FAILED','REJECTED')
+        AND jsonb_typeof(request_metadata->'forecast_request')='object'
+      """, nativeQuery = true)
+  Optional<String> findRetryRequest(@Param("run") UUID run, @Param("task") String task);
 
-  public String findRequestMetadata(UUID run) {
-    return db.required(
-        "SELECT request_metadata::text FROM llm_runs WHERE id=?1", String.class, run);
-  }
+  @Query(value = """
+      SELECT id FROM llm_runs WHERE task_code=:task AND status='PENDING_VALIDATION' ORDER BY created_at LIMIT greatest(1,least(50,:limit))
+      """, nativeQuery = true)
+  List<UUID> findPendingRuns(@Param("task") String task, @Param("limit") int limit);
 
-  public Optional<String> findRetryRequest(UUID run, String task) {
-    return db.project("""
-        SELECT (request_metadata->'forecast_request')::text FROM llm_runs
-        WHERE id=?1 AND task_code=?2 AND status IN ('FAILED','REJECTED')
-          AND jsonb_typeof(request_metadata->'forecast_request')='object'
-        """, rs -> NativeQueries.text(rs.get(0)), run, task).stream().findFirst();
-  }
-
-  public List<UUID> findPendingRuns(String task, int limit) {
-    return db.list(
-        "SELECT id FROM llm_runs WHERE task_code=?1 AND status='PENDING_VALIDATION' ORDER BY"
-            + " created_at LIMIT ?2",
-        UUID.class,
-        task,
-        Math.max(1, Math.min(50, limit)));
-  }
-
-  public List<UUID> findRunsBySecurity(UUID security, String task, int limit) {
-    return db.list(
-        "SELECT id FROM llm_runs WHERE security_id=?1 AND task_code=?2 ORDER BY created_at DESC LIMIT"
-            + " ?3",
-        UUID.class,
-        security,
-        task,
-        Math.max(1, Math.min(50, limit)));
-  }
+  @Query(value = """
+      SELECT id FROM llm_runs WHERE security_id=:security AND task_code=:task ORDER BY created_at DESC LIMIT greatest(1,least(50,:limit))
+      """, nativeQuery = true)
+  List<UUID> findRunsBySecurity(@Param("security") UUID security,
+      @Param("task") String task,
+      @Param("limit") int limit);
 }

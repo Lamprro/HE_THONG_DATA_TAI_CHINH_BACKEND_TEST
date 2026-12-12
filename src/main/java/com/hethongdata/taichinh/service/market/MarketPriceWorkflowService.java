@@ -5,7 +5,7 @@ import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.validation.DataVersionLifecycleService;
@@ -20,12 +20,12 @@ public class MarketPriceWorkflowService {
     public static final String WORKFLOW = "MARKET_PRICE_BUILD";
     private final DataVersionJpaRepository versions;
     private final RawPayloadJpaRepository rawPayloads;
-    private final IngestionRunRepository runs;
+    private final IngestionRunPersistenceService runs;
     private final MarketPriceWorkflowPersistenceService writes;
     private final DataVersionLifecycleService lifecycle;
 
     public MarketPriceWorkflowService(DataVersionJpaRepository versions,
-            RawPayloadJpaRepository rawPayloads, IngestionRunRepository runs,
+            RawPayloadJpaRepository rawPayloads, IngestionRunPersistenceService runs,
             MarketPriceWorkflowPersistenceService writes,
             DataVersionLifecycleService lifecycle) {
         this.versions = versions;

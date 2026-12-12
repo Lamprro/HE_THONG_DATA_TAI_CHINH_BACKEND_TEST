@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
 import com.hethongdata.taichinh.scheduler.IngestionJobScheduler;
 import com.hethongdata.taichinh.scheduler.SchedulerControls;
@@ -20,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class IntegratedJobDispatchTests {
-    final IngestionJobRepository jobs=mock(IngestionJobRepository.class);
+    final IngestionJobPersistenceService jobs=mock(IngestionJobPersistenceService.class);
     final IngestionRunJpaRepository runs=mock(IngestionRunJpaRepository.class);
     final IngestionService provider=mock(IngestionService.class);
     final RetryBudgetService budget=mock(RetryBudgetService.class);

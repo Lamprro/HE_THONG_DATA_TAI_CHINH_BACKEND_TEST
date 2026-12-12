@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.admin;
 import com.fasterxml.jackson.databind.*;
 import com.hethongdata.taichinh.application.port.model.*;
 import com.hethongdata.taichinh.dto.ingestion.*;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.*;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.*;
@@ -16,11 +16,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class AdminPipelineService {
   private final IngestionService ingestion; private final ValidationJobService validation;
-  private final IngestionJobService jobs; private final IngestionJobRepository definitions;
+  private final IngestionJobService jobs; private final IngestionJobPersistenceService definitions;
   private final RawPayloadJpaRepository raws; private final IngestionRunJpaRepository runs;
   private final DataVersionJpaRepository versions; private final ObjectMapper json;
   public AdminPipelineService(IngestionService ingestion,ValidationJobService validation,IngestionJobService jobs,
-      IngestionJobRepository definitions,RawPayloadJpaRepository raws,IngestionRunJpaRepository runs,
+      IngestionJobPersistenceService definitions,RawPayloadJpaRepository raws,IngestionRunJpaRepository runs,
       DataVersionJpaRepository versions,ObjectMapper json) {
     this.ingestion=ingestion;this.validation=validation;this.jobs=jobs;this.definitions=definitions;
     this.raws=raws;this.runs=runs;this.versions=versions;this.json=json;

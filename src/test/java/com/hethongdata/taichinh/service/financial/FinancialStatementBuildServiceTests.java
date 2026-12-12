@@ -17,7 +17,7 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.validation.DataVersionLifecycleService;
@@ -238,7 +238,7 @@ class FinancialStatementBuildServiceTests {
     void recordsFailedBuildRunOutsideTheRollingBackPersistenceTransaction() throws Exception {
         DataVersionJpaRepository versions = mock(DataVersionJpaRepository.class);
         RawPayloadJpaRepository rawPayloads = mock(RawPayloadJpaRepository.class);
-        IngestionRunRepository runs = mock(IngestionRunRepository.class);
+        IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
         FinancialStatementBuildPersistenceService writes = mock(FinancialStatementBuildPersistenceService.class);
         DataVersionLifecycleService lifecycle = mock(DataVersionLifecycleService.class);
         IngestionJobEntity job = mock(IngestionJobEntity.class);
@@ -313,7 +313,7 @@ class FinancialStatementBuildServiceTests {
         return new FinancialStatementBuildService(
                 mock(DataVersionJpaRepository.class),
                 mock(RawPayloadJpaRepository.class),
-                mock(IngestionRunRepository.class),
+                mock(IngestionRunPersistenceService.class),
                 mock(FinancialStatementBuildPersistenceService.class),
                 mock(DataVersionLifecycleService.class));
     }

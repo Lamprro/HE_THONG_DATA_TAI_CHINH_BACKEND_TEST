@@ -15,7 +15,7 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
@@ -52,7 +52,7 @@ public class NewsWorkflowService {
 
     private final DataVersionJpaRepository versions;
     private final RawPayloadJpaRepository rawPayloads;
-    private final IngestionRunRepository ingestionRuns;
+    private final IngestionRunPersistenceService ingestionRuns;
     private final ExternalFinancialDataPort externalPort;
     private final NewsWorkflowPersistenceService writes;
     private final ChecksumService checksums;
@@ -65,7 +65,7 @@ public class NewsWorkflowService {
     public NewsWorkflowService(
             DataVersionJpaRepository versions,
             RawPayloadJpaRepository rawPayloads,
-            IngestionRunRepository ingestionRuns,
+            IngestionRunPersistenceService ingestionRuns,
             ExternalFinancialDataPort externalPort,
             NewsWorkflowPersistenceService writes,
             ChecksumService checksums,

@@ -16,9 +16,9 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.ingestion.DataSourceRepository;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.DataSourcePersistenceService;
+import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionJobJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
@@ -63,7 +63,7 @@ class RealDatabaseNewsFlowVerificationTest {
     private NewsWorkflowService newsWorkflowService;
 
     @Autowired
-    private IngestionRunRepository ingestionRunRepository;
+    private IngestionRunPersistenceService ingestionRunPersistence;
 
     @Autowired
     private IngestionRunJpaRepository ingestionRunJpaRepository;
@@ -84,7 +84,7 @@ class RealDatabaseNewsFlowVerificationTest {
     private IngestionJobJpaRepository ingestionJobJpaRepository;
 
     @Autowired
-    private DataSourceRepository dataSourceRepository;
+    private DataSourcePersistenceService dataSourcePersistence;
 
     @Autowired
     private SecurityJpaRepository securityJpaRepository;
@@ -98,7 +98,7 @@ class RealDatabaseNewsFlowVerificationTest {
     @Test
     @DisplayName("Verify Real PostgreSQL Persistence: Live Commit, Dedup & Content Refresh")
     void testRealDatabase_LiveCommitAndDedup() throws Exception {
-        DataSourceEntity cafefDataSource = dataSourceRepository.findEntityActiveByCode("CAFEF")
+        DataSourceEntity cafefDataSource = dataSourcePersistence.findEntityActiveByCode("CAFEF")
                 .orElseThrow(() -> new IllegalStateException("CAFEF data source not found"));
 
         IngestionJobEntity newsListJob = ingestionJobJpaRepository.findByCodeIgnoreCase("CAFEF_FPT_NEWS_30M")
@@ -126,7 +126,7 @@ class RealDatabaseNewsFlowVerificationTest {
         // ---------------------------------------------------------------------
         // STEP 1: Insert real NEWS listing run & raw payload into PostgreSQL
         // ---------------------------------------------------------------------
-        IngestionRunEntity newsRun = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity newsRun = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsListJob, "MANUAL", "INGESTION");
 
         ObjectNode root = objectMapper.createObjectNode();
@@ -204,7 +204,7 @@ class RealDatabaseNewsFlowVerificationTest {
         // STEP 6: TEST REAL DEDUPLICATION IN POSTGRESQL
         // Re-run build with the same content -> Must NOT insert duplicate row
         // ---------------------------------------------------------------------
-        IngestionRunEntity dupRun = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity dupRun = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
         rawPayloadJpaRepository.save(RawPayloadEntity.create(
                 dupRun, cafefDataSource, "real-dup-" + uniqueArticleId, "NEWS_DATA", "FPT", testUrl,

@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.market;
 import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.validation.DataVersionLifecycleService;
 import java.util.*;
@@ -9,9 +9,9 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class SupplementaryDataWorkflowService {
-    private final DataVersionJpaRepository versions;private final IngestionRunRepository runs;
+    private final DataVersionJpaRepository versions;private final IngestionRunPersistenceService runs;
     private final SupplementaryDataPersistenceService writes;private final DataVersionLifecycleService lifecycle;
-    public SupplementaryDataWorkflowService(DataVersionJpaRepository versions,IngestionRunRepository runs,
+    public SupplementaryDataWorkflowService(DataVersionJpaRepository versions,IngestionRunPersistenceService runs,
         SupplementaryDataPersistenceService writes,DataVersionLifecycleService lifecycle) {
         this.versions=versions;this.runs=runs;this.writes=writes;this.lifecycle=lifecycle;
     }

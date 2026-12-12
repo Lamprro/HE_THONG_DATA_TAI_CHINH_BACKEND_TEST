@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hethongdata.taichinh.common.AppParams;
 import com.hethongdata.taichinh.entity.MarketIndexEntity;
-import com.hethongdata.taichinh.repository.ingestion.DataSourceRepository;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
+import com.hethongdata.taichinh.service.ingestion.DataSourcePersistenceService;
+import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.market.MarketIndexJpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,12 +19,12 @@ import java.util.List;
 @Service
 public class IndexJobProvisioningService {
     private final MarketIndexJpaRepository indices;
-    private final DataSourceRepository sources;
-    private final IngestionJobRepository jobs;
+    private final DataSourcePersistenceService sources;
+    private final IngestionJobPersistenceService jobs;
     private final ObjectMapper mapper;
 
     public IndexJobProvisioningService(MarketIndexJpaRepository indices,
-            DataSourceRepository sources, IngestionJobRepository jobs, ObjectMapper mapper) {
+            DataSourcePersistenceService sources, IngestionJobPersistenceService jobs, ObjectMapper mapper) {
         this.indices = indices;
         this.sources = sources;
         this.jobs = jobs;

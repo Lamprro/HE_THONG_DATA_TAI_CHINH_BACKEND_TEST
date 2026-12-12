@@ -3,8 +3,6 @@ package com.hethongdata.taichinh.service.ingestion;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hethongdata.taichinh.common.AppParams;
-import com.hethongdata.taichinh.repository.ingestion.DataSourceRepository;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
 import com.hethongdata.taichinh.service.market.IndexJobProvisioningService;
 import com.hethongdata.taichinh.service.financial.FinancialMetricWorkflowService;
 
@@ -32,15 +30,15 @@ public class IngestionJobCatalogService {
     // the same window is retained on scheduled runs so late corrections are reconciled.
     private static final int EQUITY_OHLCV_LOOKBACK_DAYS = 365 * 5 + 2;
 
-    private final DataSourceRepository dataSources;
-    private final IngestionJobRepository ingestionJobs;
+    private final DataSourcePersistenceService dataSources;
+    private final IngestionJobPersistenceService ingestionJobs;
     private final ObjectMapper objectMapper;
     private final IndexJobProvisioningService indexJobs;
     private final FinancialMetricWorkflowService metricCatalog;
 
     public IngestionJobCatalogService(
-            DataSourceRepository dataSources,
-            IngestionJobRepository ingestionJobs,
+            DataSourcePersistenceService dataSources,
+            IngestionJobPersistenceService ingestionJobs,
             ObjectMapper objectMapper,
             IndexJobProvisioningService indexJobs, FinancialMetricWorkflowService metricCatalog) {
         this.dataSources = dataSources;

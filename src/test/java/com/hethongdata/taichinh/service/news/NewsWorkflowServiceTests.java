@@ -25,7 +25,7 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
@@ -43,7 +43,7 @@ class NewsWorkflowServiceTests {
     @Test void skippedExtractionAndMissingStatusKeepOnlyTheLink() {
         var mapper=new ObjectMapper();
         var service=new NewsWorkflowService(mock(DataVersionJpaRepository.class),mock(RawPayloadJpaRepository.class),
-                mock(IngestionRunRepository.class),mock(ExternalFinancialDataPort.class),
+                mock(IngestionRunPersistenceService.class),mock(ExternalFinancialDataPort.class),
                 mock(NewsWorkflowPersistenceService.class),new ChecksumService(),mapper,mock(DataVersionLifecycleService.class));
         for (String status:List.of("SKIPPED","")) {
             var raw=mock(RawPayloadEntity.class);
@@ -61,7 +61,7 @@ class NewsWorkflowServiceTests {
     void failedExtractionPreservesLinkWithoutInventingBodyOrDate() {
         var mapper = new ObjectMapper();
         var service = new NewsWorkflowService(mock(DataVersionJpaRepository.class), mock(RawPayloadJpaRepository.class),
-                mock(IngestionRunRepository.class), mock(ExternalFinancialDataPort.class),
+                mock(IngestionRunPersistenceService.class), mock(ExternalFinancialDataPort.class),
                 mock(NewsWorkflowPersistenceService.class), new ChecksumService(), mapper, mock(DataVersionLifecycleService.class));
         var raw = mock(RawPayloadEntity.class);
         when(raw.getId()).thenReturn(UUID.randomUUID());
@@ -79,7 +79,7 @@ class NewsWorkflowServiceTests {
     void articleBuildReportsSuccessWhenEveryArticleAndRelationshipAlreadyExists() {
         DataVersionJpaRepository versions = mock(DataVersionJpaRepository.class);
         RawPayloadJpaRepository rawPayloads = mock(RawPayloadJpaRepository.class);
-        IngestionRunRepository runs = mock(IngestionRunRepository.class);
+        IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
         NewsWorkflowPersistenceService writes = mock(NewsWorkflowPersistenceService.class);
         IngestionJobEntity job = mock(IngestionJobEntity.class);
         IngestionRunEntity run = mock(IngestionRunEntity.class);
@@ -111,7 +111,7 @@ class NewsWorkflowServiceTests {
         ObjectMapper json = new ObjectMapper();
         DataVersionJpaRepository versions = mock(DataVersionJpaRepository.class);
         RawPayloadJpaRepository rawPayloads = mock(RawPayloadJpaRepository.class);
-        IngestionRunRepository runs = mock(IngestionRunRepository.class);
+        IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
         ExternalFinancialDataPort external = mock(ExternalFinancialDataPort.class);
         NewsWorkflowPersistenceService writes = mock(NewsWorkflowPersistenceService.class);
         IngestionJobEntity job = mock(IngestionJobEntity.class);
@@ -201,7 +201,7 @@ class NewsWorkflowServiceTests {
 
         NewsWorkflowService service = new NewsWorkflowService(
                 mock(DataVersionJpaRepository.class), mock(RawPayloadJpaRepository.class),
-                mock(IngestionRunRepository.class), mock(ExternalFinancialDataPort.class),
+                mock(IngestionRunPersistenceService.class), mock(ExternalFinancialDataPort.class),
                 mock(NewsWorkflowPersistenceService.class), new ChecksumService(),
                 new ObjectMapper(), mock(DataVersionLifecycleService.class));
 
@@ -217,7 +217,7 @@ class NewsWorkflowServiceTests {
         ObjectMapper json = new ObjectMapper();
         DataVersionJpaRepository versions = mock(DataVersionJpaRepository.class);
         RawPayloadJpaRepository rawPayloads = mock(RawPayloadJpaRepository.class);
-        IngestionRunRepository runs = mock(IngestionRunRepository.class);
+        IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
         ExternalFinancialDataPort external = mock(ExternalFinancialDataPort.class);
         NewsWorkflowPersistenceService writes = mock(NewsWorkflowPersistenceService.class);
         IngestionJobEntity job = mock(IngestionJobEntity.class);
@@ -273,7 +273,7 @@ class NewsWorkflowServiceTests {
     void transportFailureKeepsNewsVersionAvailableAndPersistsPartialFailureForRetry() throws Exception {
         DataVersionJpaRepository versions = mock(DataVersionJpaRepository.class);
         RawPayloadJpaRepository rawPayloads = mock(RawPayloadJpaRepository.class);
-        IngestionRunRepository runs = mock(IngestionRunRepository.class);
+        IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
         ExternalFinancialDataPort external = mock(ExternalFinancialDataPort.class);
         NewsWorkflowPersistenceService writes = mock(NewsWorkflowPersistenceService.class);
         DataVersionLifecycleService lifecycle = mock(DataVersionLifecycleService.class);
@@ -314,7 +314,7 @@ class NewsWorkflowServiceTests {
     void fetchJobRecordsSuccessfulNoWorkRunWhenNoActiveNewsVersionExists() {
         DataVersionJpaRepository versions = mock(DataVersionJpaRepository.class);
         RawPayloadJpaRepository rawPayloads = mock(RawPayloadJpaRepository.class);
-        IngestionRunRepository runs = mock(IngestionRunRepository.class);
+        IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
         ExternalFinancialDataPort external = mock(ExternalFinancialDataPort.class);
         NewsWorkflowPersistenceService writes = mock(NewsWorkflowPersistenceService.class);
         IngestionJobEntity job = mock(IngestionJobEntity.class);

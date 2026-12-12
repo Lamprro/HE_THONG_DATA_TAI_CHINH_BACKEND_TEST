@@ -19,9 +19,9 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
 import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
-import com.hethongdata.taichinh.repository.ingestion.DataSourceRepository;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.DataSourcePersistenceService;
+import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.master.SecurityJpaRepository;
@@ -70,7 +70,7 @@ class NewsPipelineIntegrationFlowTests {
     private NewsWorkflowService newsWorkflowService;
 
     @Autowired
-    private IngestionRunRepository ingestionRunRepository;
+    private IngestionRunPersistenceService ingestionRunPersistence;
 
     @Autowired
     private IngestionRunJpaRepository ingestionRunJpaRepository;
@@ -91,13 +91,13 @@ class NewsPipelineIntegrationFlowTests {
     private ValidationResultJpaRepository validationResultJpaRepository;
 
     @Autowired
-    private IngestionJobRepository ingestionJobRepository;
+    private IngestionJobPersistenceService ingestionJobPersistence;
 
     @Autowired
     private com.hethongdata.taichinh.repository.jpa.ingestion.IngestionJobJpaRepository ingestionJobJpaRepository;
 
     @Autowired
-    private DataSourceRepository dataSourceRepository;
+    private DataSourcePersistenceService dataSourcePersistence;
 
     @Autowired
     private SecurityJpaRepository securityJpaRepository;
@@ -116,13 +116,13 @@ class NewsPipelineIntegrationFlowTests {
 
     @BeforeEach
     void setUp() {
-        cafefDataSource = dataSourceRepository.findEntityActiveByCode("CAFEF")
-                .orElseGet(() -> dataSourceRepository.findAllEntities().stream()
+        cafefDataSource = dataSourcePersistence.findEntityActiveByCode("CAFEF")
+                .orElseGet(() -> dataSourcePersistence.findAllEntities().stream()
                         .filter(s -> s.getCode().contains("CAFEF"))
                         .findFirst().orElseThrow());
 
         newsListJob = ingestionJobJpaRepository.findByCodeIgnoreCase("CAFEF_FPT_NEWS_30M")
-                .orElseGet(() -> ingestionJobRepository.findActiveEntities().stream()
+                .orElseGet(() -> ingestionJobPersistence.findActiveEntities().stream()
                         .filter(j -> "NEWS".equals(j.getDatasetType()))
                         .findFirst().orElseThrow());
 
@@ -264,7 +264,7 @@ class NewsPipelineIntegrationFlowTests {
         String existingUrl = "https://cafef.vn/story-already-fetched-" + UUID.randomUUID() + ".chn";
 
         // Save a pre-existing NEWS_DATA raw payload
-        IngestionRunEntity priorRun = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity priorRun = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
         rawPayloadJpaRepository.save(RawPayloadEntity.create(
                 priorRun, cafefDataSource, existingUrl, "NEWS_DATA", "FPT", existingUrl,
@@ -307,7 +307,7 @@ class NewsPipelineIntegrationFlowTests {
                 .findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(firstRun.getId(), "NEWS").getFirst();
 
         // Create second run with exact same payload and same checksum
-        IngestionRunEntity secondRun = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity secondRun = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsListJob, "MANUAL", "INGESTION");
         RawPayloadEntity secondRaw = rawPayloadJpaRepository.save(RawPayloadEntity.create(
                 secondRun, cafefDataSource, "second-key", "NEWS", "FPT", null,
@@ -334,7 +334,7 @@ class NewsPipelineIntegrationFlowTests {
     @Test
     @DisplayName("Case 5: Malformed Payload Structure Rejects Ingestion Run and Blocks DataVersion")
     void testNewsList_MalformedStructure_RejectsAndBlocksVersion() throws Exception {
-        IngestionRunEntity run = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsListJob, "MANUAL", "INGESTION");
 
         // Payload with data as a string instead of an array of objects
@@ -400,7 +400,7 @@ class NewsPipelineIntegrationFlowTests {
     @Test
     @DisplayName("Case 7: Block Page HTML Structure Fails NEWS_DATA_BLOCK_PAGE_DETECTED Rule")
     void testNewsData_BlockPageDetected_FailsRule() throws Exception {
-        IngestionRunEntity run = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
 
         String blockHtml = "<!DOCTYPE html><html><head><title>Just a moment...</title></head>"
@@ -438,7 +438,7 @@ class NewsPipelineIntegrationFlowTests {
     @Test
     @DisplayName("Case 8: Extraction Failure in NEWS_DATA Skips Content Rules as URL_ONLY and articleDraft Preserves Link")
     void testNewsData_ExtractionFailed_FailsRuleAndBuild() throws Exception {
-        IngestionRunEntity run = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
 
         ObjectNode payload = objectMapper.createObjectNode();
@@ -482,7 +482,7 @@ class NewsPipelineIntegrationFlowTests {
     @Test
     @DisplayName("Case 9: Content Text Under 200 Characters Is Rejected by articleDraft Without Crashing Pipeline")
     void testNewsArticleBuild_ContentTooShort_RejectsVersionGracefully() throws Exception {
-        IngestionRunEntity run = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
 
         ObjectNode payload = objectMapper.createObjectNode();
@@ -518,7 +518,7 @@ class NewsPipelineIntegrationFlowTests {
     @Test
     @DisplayName("Case 10: Missing Publication Date in Both Article and Listing Rejects Article Draft")
     void testNewsArticleBuild_MissingPublicationDate_RejectsVersion() throws Exception {
-        IngestionRunEntity run = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
 
         ObjectNode payload = objectMapper.createObjectNode();
@@ -555,7 +555,7 @@ class NewsPipelineIntegrationFlowTests {
         String body = "Nội dung bài báo tài chính về FPT và doanh thu kỷ lục. ".repeat(6);
 
         // Run 1: First build inserts the article
-        IngestionRunEntity run1 = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run1 = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
         ObjectNode payload1 = objectMapper.createObjectNode();
         payload1.put("canonical_url", testUrl);
@@ -578,7 +578,7 @@ class NewsPipelineIntegrationFlowTests {
         assertThat(countAfterFirst).isEqualTo(1);
 
         // Run 2: Second build with exact same URL and same content
-        IngestionRunEntity run2 = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run2 = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
         ObjectNode payload2 = payload1.deepCopy();
         rawPayloadJpaRepository.save(RawPayloadEntity.create(
@@ -610,7 +610,7 @@ class NewsPipelineIntegrationFlowTests {
         String updatedBody = "Nội dung cập nhật mới nhất bổ sung ý kiến của chuyên gia tài chính về kết quả của FPT. ".repeat(4);
 
         // First build
-        IngestionRunEntity run1 = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run1 = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
         ObjectNode payload1 = objectMapper.createObjectNode();
         payload1.put("canonical_url", testUrl);
@@ -631,7 +631,7 @@ class NewsPipelineIntegrationFlowTests {
         assertThat(initialArticle.getContentText()).isEqualTo(initialBody.replaceAll("\\s+", " ").trim());
 
         // Second build with updated content
-        IngestionRunEntity run2 = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run2 = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
         ObjectNode payload2 = objectMapper.createObjectNode();
         payload2.put("canonical_url", testUrl);
@@ -672,7 +672,7 @@ class NewsPipelineIntegrationFlowTests {
                 + "Theo nội dung thỏa thuận, FPT sẽ triển khai hạ tầng công nghệ thông tin và trí tuệ nhân tạo cho ACB "
                 + "nhằm nâng cao trải nghiệm khách hàng và tối ưu hóa hệ thống giao dịch số trên toàn hệ thống ngân hàng.";
 
-        IngestionRunEntity run = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run = ingestionRunPersistence.startInternalBatch(
                 cafefDataSource, newsDataFetchJob, "MANUAL", "NEWS_DATA_FETCH");
 
         ObjectNode payload = objectMapper.createObjectNode();
@@ -716,7 +716,7 @@ class NewsPipelineIntegrationFlowTests {
             UUID securityId,
             List<ArticleLinkItem> items) throws Exception {
 
-        IngestionRunEntity run = ingestionRunRepository.startInternalBatch(
+        IngestionRunEntity run = ingestionRunPersistence.startInternalBatch(
                 dataSource, job, "MANUAL", "INGESTION");
 
         ObjectNode root = objectMapper.createObjectNode();

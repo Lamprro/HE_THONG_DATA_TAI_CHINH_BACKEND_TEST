@@ -28,7 +28,7 @@ class LlmRunStoreAttemptAuditIntegrationTests {
     UUID run;
 
     @BeforeEach void setup() throws Exception {
-        try(var reader=Files.newBufferedReader(Path.of("application-local.properties"))) { config.load(reader); }
+        try(var reader=Files.newBufferedReader(Path.of(System.getProperty("financial.test.config", "application-local.properties")))) { config.load(reader); }
         schema="attempt_test_"+UUID.randomUUID().toString().replace("-", "");
         var url=config.getProperty("spring.datasource.url");
         source=new DriverManagerDataSource(url+(url.contains("?")?"&":"?")+"currentSchema="+schema,
@@ -47,8 +47,8 @@ class LlmRunStoreAttemptAuditIntegrationTests {
         var emf = factory.getObject();
         tx = new org.springframework.transaction.support.TransactionTemplate(
                 new org.springframework.orm.jpa.JpaTransactionManager(emf));
-        repository = new LlmRunJpaRepository(
-                org.springframework.orm.jpa.SharedEntityManagerCreator.createSharedEntityManager(emf));
+        repository = new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(
+                org.springframework.orm.jpa.SharedEntityManagerCreator.createSharedEntityManager(emf)).getRepository(LlmRunJpaRepository.class);
         run=UUID.randomUUID();
         db.update("INSERT INTO llm_runs VALUES (?,'SUCCESS')",run);
     }

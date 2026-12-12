@@ -153,7 +153,7 @@ class DataEnrichmentIsolatedIntegrationTests {
     @Test void legacyCalculateJobUsesAuditedCanonicalWriterAndReplayKeepsHistory() {
         statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","100","LIABILITIES","60","OWNERS_EQUITY","40"));
         var actual=new HistoricalFinancialMetricService(metrics,new FinancialRatioCalculator(),json,new ChecksumService());
-        var audit=mock(com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository.class);
+        var audit=mock(com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService.class);
         var run=mock(IngestionRunEntity.class);var job=mock(IngestionJobEntity.class);
         UUID id=UUID.randomUUID();when(run.getId()).thenReturn(id);
         when(job.getParameters()).thenReturn(json.createObjectNode().put("symbol","FPT")

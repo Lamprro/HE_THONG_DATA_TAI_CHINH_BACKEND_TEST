@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hethongdata.taichinh.common.AppParams;
 import com.hethongdata.taichinh.entity.master.SecurityEntity;
-import com.hethongdata.taichinh.repository.ingestion.DataSourceRepository;
-import com.hethongdata.taichinh.repository.ingestion.IngestionJobRepository;
+import com.hethongdata.taichinh.service.ingestion.DataSourcePersistenceService;
+import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,13 +27,13 @@ public class SecurityJobProvisioningService {
     private static final String WEEKLY_UTC = "0 0 2 * * SUN";
     private static final int EQUITY_OHLCV_LOOKBACK_DAYS = 365 * 5 + 2;
 
-    private final DataSourceRepository dataSources;
-    private final IngestionJobRepository ingestionJobs;
+    private final DataSourcePersistenceService dataSources;
+    private final IngestionJobPersistenceService ingestionJobs;
     private final ObjectMapper objectMapper;
 
     public SecurityJobProvisioningService(
-            DataSourceRepository dataSources,
-            IngestionJobRepository ingestionJobs,
+            DataSourcePersistenceService dataSources,
+            IngestionJobPersistenceService ingestionJobs,
             ObjectMapper objectMapper) {
         this.dataSources = dataSources;
         this.ingestionJobs = ingestionJobs;

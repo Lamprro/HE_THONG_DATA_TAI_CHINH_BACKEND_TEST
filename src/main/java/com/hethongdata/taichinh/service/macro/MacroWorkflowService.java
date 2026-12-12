@@ -2,7 +2,7 @@ package com.hethongdata.taichinh.service.macro;
 
 import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.service.ingestion.IngestionService;
 import com.hethongdata.taichinh.service.validation.*;
 
@@ -18,14 +18,14 @@ public class MacroWorkflowService {
     private final IngestionService ingestion;
     private final ValidationJobService validation;
     private final MacroWorkflowPersistenceService writes;
-    private final IngestionRunRepository runs;
+    private final IngestionRunPersistenceService runs;
     private final DataVersionLifecycleService lifecycle;
 
     public MacroWorkflowService(
             IngestionService ingestion,
             ValidationJobService validation,
             MacroWorkflowPersistenceService writes,
-            IngestionRunRepository runs,
+            IngestionRunPersistenceService runs,
             DataVersionLifecycleService lifecycle) {
         this.ingestion = ingestion;
         this.validation = validation;

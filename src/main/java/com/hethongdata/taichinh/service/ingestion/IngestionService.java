@@ -18,8 +18,6 @@ import com.hethongdata.taichinh.dto.ingestion.RawPayloadResponse;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
-import com.hethongdata.taichinh.repository.ingestion.DataSourceRepository;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 
 import org.slf4j.Logger;
@@ -49,8 +47,8 @@ public class IngestionService {
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final ExternalFinancialDataPort externalFinancialDataPort;
-    private final DataSourceRepository dataSourceRepository;
-    private final IngestionRunRepository ingestionRunRepository;
+    private final DataSourcePersistenceService dataSourcePersistence;
+    private final IngestionRunPersistenceService ingestionRunPersistence;
     private final RawPayloadJpaRepository rawPayloadRepository;
     private final IngestionCompletionService completionService;
     private final ChecksumService checksumService;
@@ -59,15 +57,15 @@ public class IngestionService {
 
     public IngestionService(
             ExternalFinancialDataPort externalFinancialDataPort,
-            DataSourceRepository dataSourceRepository,
-            IngestionRunRepository ingestionRunRepository,
+            DataSourcePersistenceService dataSourcePersistence,
+            IngestionRunPersistenceService ingestionRunPersistence,
             RawPayloadJpaRepository rawPayloadRepository,
             IngestionCompletionService completionService,
             ChecksumService checksumService,
             ObjectMapper objectMapper) {
         this.externalFinancialDataPort = externalFinancialDataPort;
-        this.dataSourceRepository = dataSourceRepository;
-        this.ingestionRunRepository = ingestionRunRepository;
+        this.dataSourcePersistence = dataSourcePersistence;
+        this.ingestionRunPersistence = ingestionRunPersistence;
         this.rawPayloadRepository = rawPayloadRepository;
         this.completionService = completionService;
         this.checksumService = checksumService;
@@ -77,13 +75,13 @@ public class IngestionService {
 
     @Transactional(readOnly = true)
     public Optional<IngestionRunResponse> findRun(UUID id) {
-        return ingestionRunRepository.findById(id).map(IngestionRunResponse::from);
+        return ingestionRunPersistence.findById(id).map(IngestionRunResponse::from);
     }
 
     /** Bounds list requests to prevent an accidental unbounded database read. */
     @Transactional(readOnly = true)
     public List<IngestionRunResponse> latestRuns(int limit) {
-        return ingestionRunRepository.findLatestSummaries(AppParams.pageLimit(limit));
+        return ingestionRunPersistence.findLatestSummaries(AppParams.pageLimit(limit));
     }
 
     @Transactional(readOnly = true)
@@ -116,11 +114,11 @@ public class IngestionService {
                         manualRequest.safeParameters());
         DataSourceEntity source;
         if (manualRequest.getDataSourceCode() != null && !manualRequest.getDataSourceCode().isBlank()) {
-            source = dataSourceRepository.findEntityActiveByCode(manualRequest.getDataSourceCode().trim())
+            source = dataSourcePersistence.findEntityActiveByCode(manualRequest.getDataSourceCode().trim())
                     .orElseThrow(() -> new IllegalArgumentException(
                             "No active data source configured with code " + manualRequest.getDataSourceCode()));
         } else {
-            source = dataSourceRepository.findEntityActiveByProvider(request.provider())
+            source = dataSourcePersistence.findEntityActiveByProvider(request.provider())
                     .orElseThrow(() -> new IllegalArgumentException(
                             "No active data source configured for provider " + request.provider()));
         }
@@ -144,7 +142,7 @@ public class IngestionService {
             String triggerType) {
         URI requestUri = externalFinancialDataPort.resolveUri(request);
         IngestionRunEntity run =
-                ingestionRunRepository.start(source, job, triggerType, request, requestUri);
+                ingestionRunPersistence.start(source, job, triggerType, request, requestUri);
         UUID runId = run.getId();
 
         LOGGER.info(
@@ -168,7 +166,7 @@ public class IngestionService {
                         response.httpStatus(),
                         category,
                         message);
-                ingestionRunRepository.markFailedResponse(
+                ingestionRunPersistence.markFailedResponse(
                         run,
                         category.name(),
                         response,
@@ -222,7 +220,7 @@ public class IngestionService {
                     exception.category(),
                     exception.upstreamStatus(),
                     exception.getMessage());
-            ingestionRunRepository.markFailed(
+            ingestionRunPersistence.markFailed(
                     run,
                     exception.category().name(),
                     exception.upstreamStatus(),
@@ -236,7 +234,7 @@ public class IngestionService {
         } catch (RuntimeException exception) {
             LOGGER.error("Ingestion run {} failed during internal processing", runId, exception);
             String safeMessage = "Internal ingestion processing failed";
-            ingestionRunRepository.markFailed(
+            ingestionRunPersistence.markFailed(
                     run, ExternalErrorCategory.PROTOCOL.name(), null, safeMessage);
             throw new IngestionExecutionException(
                     runId, ExternalErrorCategory.PROTOCOL, null, safeMessage, exception);

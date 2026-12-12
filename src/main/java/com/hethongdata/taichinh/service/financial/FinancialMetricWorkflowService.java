@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.MetricDefinitionEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.financial.MetricDefinitionJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
@@ -28,7 +28,7 @@ public class FinancialMetricWorkflowService {
     public static final String WORKFLOW="FINANCIAL_METRIC_BUILD";
     public static final String CALCULATE_WORKFLOW = "FINANCIAL_METRIC_CALCULATE";
     private final DataVersionJpaRepository versions;
-    private final IngestionRunRepository runs;
+    private final IngestionRunPersistenceService runs;
     private final FinancialMetricBuildPersistenceService writes;
     private final DataVersionLifecycleService lifecycle;
     private final FinancialMetricJpaRepository metricRepo;
@@ -36,7 +36,7 @@ public class FinancialMetricWorkflowService {
     private final IngestionRunJpaRepository persistence;
     private final ObjectMapper mapper;
     private final MetricDefinitionJpaRepository definitions;
-    public FinancialMetricWorkflowService(DataVersionJpaRepository versions, IngestionRunRepository runs,
+    public FinancialMetricWorkflowService(DataVersionJpaRepository versions, IngestionRunPersistenceService runs,
             FinancialMetricBuildPersistenceService writes, DataVersionLifecycleService lifecycle, FinancialMetricJpaRepository metricRepo,
             HistoricalFinancialMetricService actualRatios, IngestionRunJpaRepository persistence, ObjectMapper mapper,
             MetricDefinitionJpaRepository definitions) {

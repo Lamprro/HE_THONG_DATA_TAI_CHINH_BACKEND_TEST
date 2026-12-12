@@ -7,7 +7,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.application.port.ExternalFinancialDataPort;
 import com.hethongdata.taichinh.application.port.model.*;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
+import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionJobJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.IngestionJobService;
@@ -129,7 +129,7 @@ class MacroPipelineIntegrationTests {
     @Autowired ObjectMapper json;
     @Autowired MacroWorkflowPersistenceService writes;
     @Autowired DataVersionJpaRepository versions;
-    @Autowired IngestionRunRepository runs;
+    @Autowired IngestionRunPersistenceService runs;
     @Autowired IngestionJobJpaRepository jobRepository;
     @MockitoBean ExternalFinancialDataPort provider;
     UUID jobId;

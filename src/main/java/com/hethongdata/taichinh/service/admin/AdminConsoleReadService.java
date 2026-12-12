@@ -10,6 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.hethongdata.taichinh.repository.jpa.admin.AdminConsoleQueryRepository;
 import java.util.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 /** Bounded, read-only browsing. Identifiers come exclusively from the server allowlist/catalog. */
@@ -58,12 +61,29 @@ public class AdminConsoleReadService {
   }
   /** Whole-database counts for the overview; never a sample of recent rows. */
   public Summary summary() {
-    return repository.summary();
+    var jobs = repository.jobCounts().stream().map(row -> new JobCount((Boolean) row[0], count(row[1]))).toList();
+    var versions = repository.versionCounts().stream()
+        .map(row -> new VersionCount((String) row[0], (String) row[1], count(row[2]))).toList();
+    var validation = repository.validationCounts().stream()
+        .map(row -> new ValidationCount((String) row[0], (String) row[1], count(row[2]))).toList();
+    return new Summary(jobs, statusCounts(repository.commandCounts()), statusCounts(repository.runCounts()), versions, validation);
   }
-  /** Titles for article ids, preserving the caller's order. */
+
+  private long count(Object value) {
+    return ((Number) value).longValue();
+  }
+
+  private List<StatusCount> statusCounts(List<Object[]> rows) {
+    return rows.stream().map(row -> new StatusCount((String) row[0], count(row[1]))).toList();
+  }
+
   public List<NewsCandidate> articleTitles(List<UUID> ids) {
-    return repository.articleTitles(ids);
+    if (ids.isEmpty()) return List.of();
+    return repository.articleTitles(ids).stream().map(row -> new NewsCandidate((UUID) row[0], (String) row[1],
+        row[2] == null ? null : java.time.Instant.EPOCH.plus(count(row[2]), java.time.temporal.ChronoUnit.MICROS)))
+        .sorted(Comparator.comparingInt(row -> ids.indexOf(row.articleId()))).toList();
   }
+
   public List<IssueReview> issueReviews(UUID id) {
     var result = validation.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     if (result.getResolutionNote() == null) return List.of();
@@ -127,12 +147,201 @@ public class AdminConsoleReadService {
         ? List.of("id", "action", "status", "created_at", "reason", "principal", "started_at").stream()
             .filter(visible::contains).toList()
         : visible;
-    var result = repository.browse(table, cols, projection, searchable, page, size, search, runId, status, filters);
-    var rows = result.rawRows().stream().map(this::decode).toList();
+    var result = datasetPage(table, cols, projection, searchable,
+        rowOnly ? Pageable.unpaged() : PageRequest.of(page, size), search, runId, status, filters);
+    var rows = result.getContent().stream().map(this::decode).toList();
     if (rowOnly) return Map.of("rows", rows);
-    return Map.of("rows", rows, "total", result.total(), "page", page, "size", size,
+    return Map.of("rows", rows, "total", result.getTotalElements(), "page", page, "size", size,
         "columns", visible, "numberEncoding", "decimal strings preserve precision", "omittedColumns", omitted);
   }
+
+  private void validateFilter(List<String> columns, String column, Object value) {
+    if (value == null || value instanceof String text && text.isBlank()) return;
+    if (!columns.contains(column)) throw new IllegalArgumentException("Unsupported dataset filter: " + column);
+    if (value instanceof String text && text.length() > 200)
+      throw new IllegalArgumentException("Exact filter is limited to 200 characters");
+  }
+
+  private String optional(String value) {
+    return value == null || value.isBlank() ? null : value;
+  }
+
+  private Page<String> datasetPage(String table, List<String> cols, List<String> visible, List<String> searchable,
+      Pageable page, String search, UUID runId, String status, DatasetFilters criteria) {
+    validateFilter(cols, "id", criteria.id());
+    String id = optional(criteria.id());
+    UUID uuid = parseUuid(id);
+    Long numericId = null;
+    if (id != null) {
+      switch (table) {
+        case "index_prices", "macro_observations", "market_prices", "metric_definitions", "validation_rules" -> {
+          try { numericId = Long.valueOf(id); }
+          catch (NumberFormatException ex) { return Page.empty(page); }
+        }
+        case "llm_run_attempts", "llm_validation_rounds" -> { /* Legacy identifiers are text. */ }
+        default -> { if (uuid == null) return Page.empty(page); }
+      }
+    }
+    validateFilter(cols, "raw_payload_id", criteria.rawPayloadId());
+    validateFilter(cols, "data_version_id", criteria.dataVersionId());
+    validateFilter(cols, "validation_target", criteria.validationTarget());
+    validateFilter(cols, "llm_run_id", criteria.llmRunId());
+    validateFilter(cols, "is_canonical", criteria.isCanonical());
+    validateFilter(cols, "is_current", criteria.isCurrent());
+    validateFilter(cols, "is_active", criteria.isActive());
+    validateFilter(cols, "action", criteria.action());
+    validateFilter(cols, "ingestion_job_id", criteria.ingestionJobId());
+    validateFilter(cols, "security_id", criteria.securityId());
+    validateFilter(cols, "data_source_id", criteria.dataSourceId());
+    validateFilter(cols, "parent_command_id", criteria.parentCommandId());
+    validateFilter(cols, "run_id", criteria.runId());
+    validateFilter(cols, "request_id", criteria.requestId());
+    validateFilter(cols, "symbol", criteria.symbol());
+    validateFilter(cols, "source_raw_payload_id", criteria.sourceRawPayloadId());
+    validateFilter(cols, "report_scope", criteria.reportScope());
+    validateFilter(cols, "revision_status", criteria.revisionStatus());
+    validateFilter(cols, "data_domain", criteria.dataDomain());
+    validateFilter(cols, "rule_code", criteria.ruleCode());
+    validateFilter(cols, "severity", criteria.severity());
+    validateFilter(cols, "handling_status", criteria.handlingStatus());
+    validateFilter(cols, "result_status", criteria.resultStatus());
+    validateFilter(cols, "interval_code", criteria.intervalCode());
+    validateFilter(cols, "ingestion_run_id", criteria.ingestionRunId());
+
+    if (runId != null && criteria.ingestionRunId() != null && !runId.equals(criteria.ingestionRunId())) return Page.empty(page);
+    validateFilter(cols, "ingestion_run_id", runId);
+    UUID ingestionRunId = runId == null ? criteria.ingestionRunId() : runId;
+    search = search == null || search.isBlank() ? "" : search;
+    if (searchable.isEmpty()) searchable = List.of("");
+    String statuses = status == null ? "" : Arrays.stream(status.split(",")).map(String::trim)
+        .filter(part -> !part.isEmpty()).collect(java.util.stream.Collectors.joining(","));
+    if (statuses.isEmpty() && status != null && !status.isBlank()) return Page.empty(page);
+    return switch (table) {
+      case "ingestion_runs" -> repository.browseIngestionRuns(visible,
+          uuid, criteria.ingestionJobId(), criteria.dataSourceId(), statuses, search, searchable, page);
+      case "raw_payloads" -> repository.browseRawPayloads(visible,
+          uuid, criteria.securityId(), criteria.dataSourceId(), ingestionRunId, search, searchable, page);
+      case "validation_results" -> repository.browseValidationResults(visible,
+          uuid, criteria.rawPayloadId(), optional(criteria.validationTarget()), criteria.llmRunId(), optional(criteria.ruleCode()), optional(criteria.severity()), optional(criteria.handlingStatus()), optional(criteria.resultStatus()), ingestionRunId, statuses, search, searchable, page);
+      case "validation_rules" -> repository.browseValidationRules(visible,
+          numericId, criteria.isActive(), optional(criteria.dataDomain()), optional(criteria.severity()), search, searchable, page);
+      case "data_versions" -> repository.browseDataVersions(visible,
+          uuid, optional(criteria.dataDomain()), ingestionRunId, statuses, search, searchable, page);
+      case "market_prices" -> repository.browseMarketPrices(visible,
+          numericId, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.securityId(), criteria.dataSourceId(), optional(criteria.intervalCode()), search, searchable, page);
+      case "financial_statements" -> repository.browseFinancialStatements(visible,
+          uuid, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.isCurrent(), criteria.securityId(), criteria.dataSourceId(), optional(criteria.reportScope()), search, searchable, page);
+      case "financial_statement_items" -> repository.browseFinancialStatementItems(visible,
+          uuid, search, searchable, page);
+      case "financial_periods" -> repository.browseFinancialPeriods(visible,
+          uuid, search, searchable, page);
+      case "financial_metrics" -> repository.browseFinancialMetrics(visible,
+          uuid, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.securityId(), criteria.dataSourceId(), search, searchable, page);
+      case "metric_definitions" -> repository.browseMetricDefinitions(visible,
+          numericId, search, searchable, page);
+      case "market_indices" -> repository.browseMarketIndices(visible,
+          uuid, criteria.isActive(), search, searchable, page);
+      case "index_prices" -> repository.browseIndexPrices(visible,
+          numericId, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.dataSourceId(), optional(criteria.intervalCode()), search, searchable, page);
+      case "security_index_memberships" -> repository.browseSecurityIndexMemberships(visible,
+          uuid, criteria.securityId(), search, searchable, page);
+      case "macro_series" -> repository.browseMacroSeries(visible,
+          uuid, criteria.isActive(), criteria.dataSourceId(), search, searchable, page);
+      case "macro_observations" -> repository.browseMacroObservations(visible,
+          numericId, criteria.rawPayloadId(), criteria.dataVersionId(), search, searchable, page);
+      case "news_articles" -> repository.browseNewsArticles(visible,
+          uuid, criteria.rawPayloadId(), criteria.dataSourceId(), search, searchable, page);
+      case "llm_runs" -> repository.browseLlmRuns(visible,
+          uuid, criteria.securityId(), statuses, search, searchable, page);
+      case "llm_run_attempts" -> repository.browseLlmRunAttempts(visible,
+          id, search, searchable, page);
+      case "llm_validation_rounds" -> repository.browseLlmValidationRounds(visible,
+          id, search, searchable, page);
+      case "llm_results" -> repository.browseLlmResults(visible,
+          uuid, criteria.llmRunId(), criteria.isCurrent(), criteria.securityId(), search, searchable, page);
+      case "llm_prompt_templates" -> repository.browseLlmPromptTemplates(visible,
+          uuid, search, searchable, page);
+      case "security_foreign_observations" -> repository.browseSecurityForeignObservations(visible,
+          uuid, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.securityId(), criteria.dataSourceId(), search, searchable, page);
+      case "security_reference_observations" -> repository.browseSecurityReferenceObservations(visible,
+          uuid, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.securityId(), criteria.dataSourceId(), search, searchable, page);
+      case "admin_commands" -> repository.browseAdminCommands(visible,
+          uuid, optional(criteria.action()), criteria.parentCommandId(), statuses, search, searchable, page);
+      default -> throw new IllegalArgumentException("Unsupported dataset");
+    };
+  }
+
+  private record StorageQueryOutcome(long versionWrittenCount, List<String> writtenPreviewJson, long existingCount,
+      List<String> existingPreviewJson, Map<String, String> existingExactFilters) {}
+
+  private StorageQueryOutcome queryStorageOutcome(String table, UUID version, List<UUID> rawIds, String symbol,
+      Long dataSourceId, String entityType, String startDate, String endDate) {
+    var cols = table == null ? List.<String>of() : columns(table);
+    if (cols.isEmpty()) return new StorageQueryOutcome(0, List.of(), 0, List.of(), Map.of());
+    List<String> picks = switch (table) {
+      case "market_prices" -> List.of("id", "price_timestamp", "interval_code", "open_price", "high_price", "low_price", "close_price", "volume", "is_canonical", "data_version_id", "updated_at");
+      case "index_prices" -> List.of("id", "price_timestamp", "interval_code", "close_value", "volume", "is_canonical", "data_version_id");
+      case "financial_statements" -> List.of("id", "statement_type", "report_scope", "is_canonical", "is_current", "data_version_id", "created_at");
+      case "financial_metrics" -> List.of("id", "as_of_date", "value", "is_canonical", "quality_status", "data_version_id");
+      default -> cols.stream().filter(c -> !List.of("raw_text", "payload", "body").contains(c)).limit(8).toList();
+    };
+    var fields = picks.stream().filter(cols::contains).filter(c -> !sensitive(c)).toList();
+    var preview = PageRequest.of(0, 15);
+    Page<String> written = Page.empty();
+    if ("news_articles".equals(table) ? !rawIds.isEmpty() : version != null && cols.contains("data_version_id")) {
+      written = switch (table) {
+      case "market_prices" -> repository.writtenMarketPrices(fields, version, preview);
+      case "financial_statements" -> repository.writtenFinancialStatements(fields, version, preview);
+      case "financial_metrics" -> repository.writtenFinancialMetrics(fields, version, preview);
+      case "index_prices" -> repository.writtenIndexPrices(fields, version, preview);
+      case "macro_observations" -> repository.writtenMacroObservations(fields, version, preview);
+      case "news_articles" -> repository.writtenNewsArticles(fields, rawIds, preview);
+      case "security_foreign_observations" -> repository.writtenSecurityForeignObservations(fields, version, preview);
+      case "security_reference_observations" -> repository.writtenSecurityReferenceObservations(fields, version, preview);
+        default -> Page.empty();
+      };
+    }
+    var filters = new LinkedHashMap<String, String>();
+    Page<String> existing = Page.empty();
+    if (cols.contains("security_id") && symbol != null && !symbol.isBlank()) {
+      var ids = repository.securityIds(symbol.trim());
+      if (ids.size() == 1) {
+        var security = ids.getFirst();
+        filters.put("security_id", security.toString());
+        String interval = "QUOTE".equalsIgnoreCase(entityType) ? "snapshot" : "1d";
+        if ("market_prices".equals(table)) filters.put("interval_code", interval);
+        Long source = cols.contains("data_source_id") ? dataSourceId : null;
+        boolean dates = isIsoDate(startDate) && isIsoDate(endDate);
+        String start = dates ? startDate : null;
+        String end = dates ? endDate : null;
+        existing = existingRows(table, fields, security, source, interval, start, end, preview);
+        if (source != null) {
+          if (existing.isEmpty()) existing = existingRows(table, fields, security, null, interval, start, end, preview);
+          else filters.put("data_source_id", source.toString());
+        }
+      }
+    }
+    return new StorageQueryOutcome(written.getTotalElements(), written.getContent(),
+        existing.getTotalElements(), existing.getContent(), Map.copyOf(filters));
+  }
+
+  private Page<String> existingRows(String table, List<String> fields, UUID security, Long source,
+      String interval, String start, String end, Pageable preview) {
+    return switch (table) {
+      case "market_prices" -> repository.existingMarketPrices(fields, security, source, interval, start, end, preview);
+      case "financial_statements" -> repository.existingFinancialStatements(fields, security, source, preview);
+      case "financial_metrics" -> repository.existingFinancialMetrics(fields, security, source, preview);
+      case "security_index_memberships" -> repository.existingSecurityIndexMemberships(fields, security, preview);
+      case "security_foreign_observations" -> repository.existingSecurityForeignObservations(fields, security, source, preview);
+      case "security_reference_observations" -> repository.existingSecurityReferenceObservations(fields, security, source, preview);
+      default -> Page.empty();
+    };
+  }
+
+  private boolean isIsoDate(String value) {
+    return value != null && value.matches("\\d{4}-\\d{2}-\\d{2}");
+  }
+
   public RunInspection inspectRun(UUID runId) {
     JsonNode clicked = repository.findRunDetailJson(runId).map(this::decodeRun)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ingestion run not found"));
@@ -190,7 +399,7 @@ public class AdminConsoleReadService {
     List<UUID> rawIds = raws.stream()
         .map(r -> parseUuid(r.path("id").asText(null)))
         .filter(Objects::nonNull).toList();
-    var storage = repository.queryStorageOutcome(outputTable, primaryVersionId, rawIds, symbol, dsId, entityType, startDate, endDate);
+    var storage = queryStorageOutcome(outputTable, primaryVersionId, rawIds, symbol, dsId, entityType, startDate, endDate);
 
     long fetched = primaryBuild != null ? primaryBuild.path("fetchedCount").asLong(0) : 0;
     long inserted = primaryBuild != null ? primaryBuild.path("insertedCount").asLong(0) : 0;

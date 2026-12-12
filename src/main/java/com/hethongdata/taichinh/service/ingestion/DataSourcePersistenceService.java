@@ -1,20 +1,20 @@
-package com.hethongdata.taichinh.repository.ingestion;
+package com.hethongdata.taichinh.service.ingestion;
 
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.repository.jpa.ingestion.DataSourceJpaRepository;
 
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
 
-@Repository
-public class DataSourceRepository {
+@Service
+public class DataSourcePersistenceService {
 
     private final DataSourceJpaRepository dataSources;
 
-    public DataSourceRepository(DataSourceJpaRepository dataSources) {
+    public DataSourcePersistenceService(DataSourceJpaRepository dataSources) {
         this.dataSources = dataSources;
     }
 

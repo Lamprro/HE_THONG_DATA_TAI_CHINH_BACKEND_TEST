@@ -1,4 +1,4 @@
-package com.hethongdata.taichinh.repository.ingestion;
+package com.hethongdata.taichinh.service.ingestion;
 
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.repository.jpa.ingestion.DataSourceJpaRepository;
@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class DataSourceRepositoryTests {
+class DataSourcePersistenceServiceTests {
     @Test
     void exactSourceCodeWinsOverOtherRowsSharingProvider() {
         DataSourceJpaRepository jpa = mock(DataSourceJpaRepository.class);
@@ -20,7 +20,7 @@ class DataSourceRepositoryTests {
         when(jpa.findActiveByProvider("VNSTOCK")).thenReturn(List.of(api, library));
         when(jpa.findByCodeIgnoreCase("VNSTOCK")).thenReturn(java.util.Optional.of(api));
 
-        DataSourceEntity resolved = new DataSourceRepository(jpa)
+        DataSourceEntity resolved = new DataSourcePersistenceService(jpa)
                 .findEntityActiveByCode("VNSTOCK").orElseThrow();
 
         assertEquals("VNSTOCK", resolved.getCode());
@@ -34,7 +34,7 @@ class DataSourceRepositoryTests {
                 .thenReturn(List.of(source("VNSTOCK", "API"), source("VNSTOCK_LIBRARY", "LIBRARY")));
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> new DataSourceRepository(jpa).findEntityActiveByProvider("vnstock"));
+                () -> new DataSourcePersistenceService(jpa).findEntityActiveByProvider("vnstock"));
 
         org.junit.jupiter.api.Assertions.assertTrue(error.getMessage().contains("VNSTOCK_LIBRARY"));
     }
@@ -46,7 +46,7 @@ class DataSourceRepositoryTests {
                 .thenReturn(List.of(source("VNSTOCK", "API"), source("VNSTOCK_LIBRARY", "LIBRARY")));
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> new DataSourceRepository(jpa).findEntityActiveByProvider("vnstock"));
+                () -> new DataSourcePersistenceService(jpa).findEntityActiveByProvider("vnstock"));
 
         org.junit.jupiter.api.Assertions.assertTrue(error.getMessage().contains("specify the exact data source code"));
     }
@@ -58,7 +58,7 @@ class DataSourceRepositoryTests {
         when(jpa.findByCodeIgnoreCase("VNSTOCK")).thenReturn(java.util.Optional.of(existing));
         when(jpa.save(existing)).thenReturn(existing);
 
-        DataSourceEntity updated = new DataSourceRepository(jpa).upsert(
+        DataSourceEntity updated = new DataSourcePersistenceService(jpa).upsert(
                 "VNSTOCK", "VnStock API", "API", null, "vnstock", false, "UNKNOWN", true);
 
         assertEquals("API", updated.getSourceType());

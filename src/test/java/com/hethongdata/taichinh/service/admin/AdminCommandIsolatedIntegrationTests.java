@@ -44,13 +44,13 @@ class AdminCommandIsolatedIntegrationTests {
   static JpaTransactionManager transactions;
 
   @Configuration(proxyBeanMethods = false)
-  @EnableJpaRepositories(basePackageClasses = {AdminCommandJpaRepository.class, AccountJpaRepository.class, com.hethongdata.taichinh.repository.jpa.llm.PromptTemplateJpaRepository.class})
+  @EnableJpaRepositories(basePackages = "com.hethongdata.taichinh.repository.jpa")
   @EnableTransactionManagement
   static class JpaConfig {
     @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source) {
       var factory = new LocalContainerEntityManagerFactoryBean();
       factory.setDataSource(source);
-      factory.setPackagesToScan("com.hethongdata.taichinh.entity.admin", "com.hethongdata.taichinh.entity.account", "com.hethongdata.taichinh.entity.llm");
+      factory.setPackagesToScan("com.hethongdata.taichinh.entity");
       factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
       return factory;
     }
@@ -58,10 +58,6 @@ class AdminCommandIsolatedIntegrationTests {
     @Bean JpaTransactionManager transactionManager(EntityManagerFactory factory) {
       return new JpaTransactionManager(factory);
     }
-  }
-  static jakarta.persistence.EntityManager sharedEntityManager() {
-    return org.springframework.orm.jpa.SharedEntityManagerCreator.createSharedEntityManager(
-        context.getBean(jakarta.persistence.EntityManagerFactory.class));
   }
   final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
   final IngestionJobService jobs=mock(IngestionJobService.class);
@@ -82,7 +78,7 @@ class AdminCommandIsolatedIntegrationTests {
     db.execute("create table securities(id uuid primary key,symbol text)");
     db.execute("create table metric_definitions(id bigint primary key,code text)");
     db.execute("create table financial_periods(id uuid primary key,end_date date)");
-    db.execute("create table financial_metrics(id uuid primary key,security_id uuid,metric_definition_id bigint,financial_period_id uuid,value numeric,created_at timestamptz)");
+    db.execute("create table companies(id uuid primary key,legal_name text); create table financial_metrics(id uuid primary key,security_id uuid,metric_definition_id bigint,financial_period_id uuid,value numeric,created_at timestamptz,company_id uuid,data_source_id bigint,raw_payload_id uuid,data_version_id uuid,is_canonical boolean)");
     db.execute("""
         create table llm_prompt_templates (
           id uuid primary key, task_code text not null, version text not null, input_domain text not null,
@@ -97,7 +93,7 @@ class AdminCommandIsolatedIntegrationTests {
         create table validation_results (id uuid primary key, validation_target text, result_status text);
         create table news_articles (id uuid primary key, title text, published_at timestamptz);
         create table data_sources (id bigint primary key, code text);
-        alter table ingestion_runs add column data_source_id bigint, add column request_query_params jsonb, add column metadata jsonb
+        alter table ingestion_runs add column data_source_id bigint, add column request_query_params jsonb, add column metadata jsonb, add column ingestion_job_id uuid
         """);
     context = new AnnotationConfigApplicationContext();
     context.registerBean(DataSource.class, () -> scoped);
@@ -150,7 +146,7 @@ class AdminCommandIsolatedIntegrationTests {
           VALUES (?,'FINANCIAL_SCENARIOS','FAILED',?,now(),'[{},{}]','{"forecast_request":{}}'),
                  (?,'NEWS_SUMMARY','SUCCESS',NULL,now(),'[]','{}')
           """, run, security, UUID.randomUUID());
-      var repository = new LlmRunJpaRepository(sharedEntityManager());
+      var repository = context.getBean(LlmRunJpaRepository.class);
       var history = repository.history("FINANCIAL_SCENARIOS", "FAILED", "fpt", 0, 10);
       assertThat(history.totalElements()).isEqualTo(1);
       assertThat(history.content()).singleElement().satisfies(row -> {
@@ -174,7 +170,7 @@ class AdminCommandIsolatedIntegrationTests {
       } finally {
         db.execute("DROP TABLE llm_results");
       }
-      var forecasts = new ForecastRunJpaRepository(sharedEntityManager());
+      var forecasts = context.getBean(ForecastRunJpaRepository.class);
       assertThat(forecasts.findRetryRequest(run, "FINANCIAL_SCENARIOS")).contains("{}");
       assertThat(forecasts.findRetryRequest(run, "NEWS_SUMMARY")).isEmpty();
       db.update("UPDATE llm_runs SET status='SUCCESS' WHERE id=?", run);
@@ -275,7 +271,11 @@ class AdminCommandIsolatedIntegrationTests {
     assertThat(next.action()).isEqualTo("PROCESS_RUN");assertThat(next.request().toString()).contains(run.toString());
   }
   @Test void nativeJobGuardBlocksAnotherInstanceAndReleasesAfterFailure() throws Exception {
-    var one=new NativeJobGuard(new com.hethongdata.taichinh.repository.support.AdvisoryLockRepository(context.getBean(jakarta.persistence.EntityManagerFactory.class)));var two=new NativeJobGuard(new com.hethongdata.taichinh.repository.support.AdvisoryLockRepository(context.getBean(jakarta.persistence.EntityManagerFactory.class)));UUID job=UUID.randomUUID();
+    var locks = context.getBean(AdvisoryLockRepository.class);
+    var manager = context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+    var one = new NativeJobGuard(locks, manager);
+    var two = new NativeJobGuard(locks, manager);
+    UUID job = UUID.randomUUID();
     var entered=new java.util.concurrent.CountDownLatch(1);var release=new java.util.concurrent.CountDownLatch(1);
     var worker=java.util.concurrent.Executors.newSingleThreadExecutor();
     try {
@@ -287,6 +287,19 @@ class AdminCommandIsolatedIntegrationTests {
       assertThat(one.run(job,()->"released")).isEqualTo("released");
     } finally {release.countDown();worker.shutdownNow();}
   }
+  @Test void lockRollbackDoesNotUndoAnIndependentJobStage() {
+    var manager = context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+    var guard = new NativeJobGuard(context.getBean(AdvisoryLockRepository.class), manager);
+    UUID id = UUID.randomUUID();
+    assertThatThrownBy(() -> guard.run(id, () -> {
+      new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status ->
+          db.update("insert into ingestion_runs(id,status) values (?, 'FAILED')", id));
+      throw new IllegalStateException("Stopped after recording the failure");
+    })).isInstanceOf(IllegalStateException.class);
+    assertThat(db.queryForObject("select status from ingestion_runs where id=?", String.class, id)).isEqualTo("FAILED");
+    assertThat(context.getBean(DatabaseProbeRepository.class).probe()).isEqualTo(1);
+  }
+
   @Test void singleCommandRowUsesTheListFiltersAndReturnsOnlyVisibleFields() {
     UUID id = UUID.randomUUID();
     db.update("""
@@ -308,8 +321,7 @@ class AdminCommandIsolatedIntegrationTests {
   }
 
   private AdminConsoleReadService reads() {
-    var entities = SharedEntityManagerCreator.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
-    return new AdminConsoleReadService(new AdminConsoleQueryRepository(entities),
+    return new AdminConsoleReadService(context.getBean(AdminConsoleQueryRepository.class),
         mock(com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository.class),
         context.getBean(AccountJpaRepository.class), json);
   }

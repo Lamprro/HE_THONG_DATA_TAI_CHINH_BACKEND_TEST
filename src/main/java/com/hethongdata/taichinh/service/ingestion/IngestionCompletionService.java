@@ -6,7 +6,6 @@ import com.hethongdata.taichinh.application.port.model.ExternalFetchResponse;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
-import com.hethongdata.taichinh.repository.ingestion.IngestionRunRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 
 import org.springframework.stereotype.Service;
@@ -22,13 +21,13 @@ import java.util.UUID;
 public class IngestionCompletionService {
 
     private final RawPayloadJpaRepository rawPayloads;
-    private final IngestionRunRepository ingestionRunRepository;
+    private final IngestionRunPersistenceService ingestionRunPersistence;
 
     public IngestionCompletionService(
             RawPayloadJpaRepository rawPayloads,
-            IngestionRunRepository ingestionRunRepository) {
+            IngestionRunPersistenceService ingestionRunPersistence) {
         this.rawPayloads = rawPayloads;
-        this.ingestionRunRepository = ingestionRunRepository;
+        this.ingestionRunPersistence = ingestionRunPersistence;
     }
 
     @Transactional
@@ -63,7 +62,7 @@ public class IngestionCompletionService {
                         response.fetchedAt(),
                         securityId);
         UUID rawPayloadId = rawPayloads.save(entity).getId();
-        ingestionRunRepository.markSuccess(run, response, jsonBody, textBody, duplicate);
+        ingestionRunPersistence.markSuccess(run, response, jsonBody, textBody, duplicate);
         return rawPayloadId;
     }
 }

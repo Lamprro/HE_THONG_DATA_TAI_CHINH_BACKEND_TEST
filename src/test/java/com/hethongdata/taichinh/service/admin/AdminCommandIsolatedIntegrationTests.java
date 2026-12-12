@@ -2,7 +2,6 @@ package com.hethongdata.taichinh.service.admin;
 
 import static com.hethongdata.taichinh.service.admin.AdminConsoleSafetyTests.EMPTY;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
-import com.hethongdata.taichinh.dto.admin.CommandResponse;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;

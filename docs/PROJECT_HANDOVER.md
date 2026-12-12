@@ -1,8 +1,8 @@
 # 12/12/2026 — DTO phản hồi Admin Command
 
-Submit, find, cancel, acknowledge và retry trả CommandResponse. CommandMapper dùng Lombok Builder theo tên trường, giữ 16 khóa snake_case và xử lý JSON khi trả FE. Retry đọc entity gốc để giữ kiểu số và giá trị trong input, giữ PROCESS_RUN khi có sourceRunId. Nếu JSON cần cho retry hỏng, trả 409. Các API lịch sử, SSE và cấu hình bảo mật giữ nguyên.
+Submit, find, cancel, acknowledge và retry trả AdminConsoleDtos.CommandResponse, đặt cạnh CommandRequest. Đã bỏ hai file CommandResponse.java và CommandMapper.java riêng. AdminCommandService.toResponse dùng Lombok Builder theo tên trường, giữ 16 khóa snake_case và xử lý JSON khi trả FE. Retry đọc entity gốc để giữ kiểu số và giá trị trong input, giữ PROCESS_RUN khi có sourceRunId. Nếu JSON cần cho retry hỏng, trả 409. Các API lịch sử, SSE và cấu hình bảo mật giữ nguyên.
 
-Kiểm tra trên bản sao 6a0e55f bằng Maven offline, loại FinancialDataApplicationTests và NewsPipelineIntegrationFlowTests do chưa có PostgreSQL cô lập. 285 test đạt, 135 bỏ qua, 0 lỗi. CommandResponseTests dùng mock repository và transaction manager kiểm tra JSON, dữ liệu retry, chuyển sang PROCESS_RUN và progress hỏng. Chưa kiểm thử DB, provider thật hoặc triển khai.
+Kiểm tra lại trên bản sao sạch từ 510b1ea sau khi gom DTO bằng Maven offline, loại FinancialDataApplicationTests và NewsPipelineIntegrationFlowTests do chưa có PostgreSQL cô lập. 285 test đạt, 135 bỏ qua, 0 lỗi. CommandResponseTests dùng mock repository và transaction manager kiểm tra JSON, dữ liệu retry, chuyển sang PROCESS_RUN và progress hỏng. Chưa kiểm thử DB, provider thật hoặc triển khai.
 
 # 12/12/2026 — Thống nhất Spring Data JPA
 

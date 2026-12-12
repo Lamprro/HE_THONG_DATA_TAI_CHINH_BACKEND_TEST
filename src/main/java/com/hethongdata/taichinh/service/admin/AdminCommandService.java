@@ -6,7 +6,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.*;
 import com.hethongdata.taichinh.entity.admin.AdminCommandEntity;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.AiCommandSummary;
-import com.hethongdata.taichinh.dto.admin.CommandResponse;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.CommandResponse;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.CommandRequest;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.hethongdata.taichinh.dto.ingestion.ManualIngestionRequest;
@@ -160,7 +160,37 @@ public class AdminCommandService {
     }); else if(node.isArray()) node.forEach(this::rejectCredentials);
   }
   public CommandResponse find(UUID id) {
-    return CommandMapper.toResponse(getEntity(id), json);
+    return toResponse(getEntity(id));
+  }
+
+  private CommandResponse toResponse(AdminCommandEntity row) {
+    return CommandResponse.builder()
+            .id(row.getId())
+            .idempotencyKey(row.getIdempotencyKey())
+            .action(row.getAction())
+            .resourceKey(row.getResourceKey())
+            .reason(row.getReason())
+            .principal(row.getPrincipal())
+            .status(row.getStatus())
+            .requestJson(safeJson(row.getRequestJson()))
+            .resultJson(safeJson(row.getResultJson()))
+            .progressJson(safeJson(row.getProgressJson()))
+            .parentCommandId(row.getParentCommandId())
+            .errorMessage(row.getErrorMessage())
+            .createdAt(row.getCreatedAt())
+            .startedAt(row.getStartedAt())
+            .finishedAt(row.getFinishedAt())
+            .acknowledgementNote(row.getAcknowledgementNote())
+            .build();
+  }
+
+  private JsonNode safeJson(String text) {
+    if (text == null) return null;
+    try {
+        return AdminConsoleReadService.safe(json.readTree(text));
+    } catch (JsonProcessingException ignored) {
+        return json.getNodeFactory().textNode("Invalid stored JSON");
+    }
   }
 
   private AdminCommandEntity getEntity(UUID id) {

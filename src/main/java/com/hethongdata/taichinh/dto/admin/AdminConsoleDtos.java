@@ -30,6 +30,21 @@ public final class AdminConsoleDtos {
 
     public record CommandRequest(UUID idempotencyKey, String action, String reason, JsonNode input) {}
 
+    @lombok.Builder
+    public record CommandResponse(UUID id,
+            @JsonProperty("idempotency_key") UUID idempotencyKey,
+            String action, @JsonProperty("resource_key") String resourceKey,
+            String reason, String principal, String status,
+            @JsonProperty("request_json") JsonNode requestJson,
+            @JsonProperty("result_json") JsonNode resultJson,
+            @JsonProperty("progress_json") JsonNode progressJson,
+            @JsonProperty("parent_command_id") UUID parentCommandId,
+            @JsonProperty("error_message") String errorMessage,
+            @JsonProperty("created_at") Instant createdAt,
+            @JsonProperty("started_at") Instant startedAt,
+            @JsonProperty("finished_at") Instant finishedAt,
+            @JsonProperty("acknowledgement_note") String acknowledgementNote) {}
+
     public record HistoryPage<T>(List<T> content, long totalElements) {}
 
     public record LlmRunSummary(UUID id, String taskCode, String status, String symbol, UUID newsArticleId,

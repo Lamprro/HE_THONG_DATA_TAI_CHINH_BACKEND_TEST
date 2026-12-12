@@ -268,6 +268,25 @@ public interface UserMarketQueryRepository extends JpaRepository<MarketPriceEnti
             Pageable pageable);
 
     @Query(value = """
+        SELECT point.seriesId as seriesId, point.day as date, point.amount as value
+        FROM (
+            SELECT o.macroSeriesId as seriesId, o.observationDate as day, o.value as amount,
+                   row_number() over (partition by o.macroSeriesId order by o.observationDate desc, o.id desc) as positionNumber
+            FROM MacroObservationEntity o
+            JOIN DataVersionEntity v on v.id = o.dataVersionId and v.status = 'ACTIVATED'
+            WHERE o.macroSeriesId in (:ids) and o.value is not null
+              AND o.observationDate between :start and :end
+        ) point
+        WHERE point.positionNumber <= :points
+        ORDER BY point.seriesId, point.positionNumber desc
+        """)
+    List<Map<String, Object>> findMacroTrends(
+            @Param("ids") List<UUID> ids,
+            @Param("start") LocalDate start,
+            @Param("end") LocalDate end,
+            @Param("points") int points);
+
+    @Query(value = """
         SELECT count(*)>0
         FROM MacroSeriesEntity
         WHERE id = :id

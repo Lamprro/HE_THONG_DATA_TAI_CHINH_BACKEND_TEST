@@ -127,13 +127,27 @@ public class UserMarketService {
     LocalDate date = asOf == null ? LocalDate.now(ZONE) : asOf;
     window(date, date, 0, 0);
     var indexId = UUID.fromString(index.get("id").toString());
-    return publicPage(marketRepo.queryMembers(indexId, date, pageRequest(page, size, 100)),
+    return publicPage(marketRepo.queryMembers(indexId, date, pageRequest(page, size, 500)),
         "Effective interval is [from,to). Stored membership dates do not certify historical index composition or point-in-time availability.");
   }
 
   public Page<Map<String,Object>> macroSeries(int page,int size) {
-    return publicPage(marketRepo.queryMacroSeries(pageRequest(page, size, 100)),
+    var result = publicPage(marketRepo.queryMacroSeries(pageRequest(page, size, 100)),
         "Use series UUID: a series code can exist at several providers.");
+    if (result.items().isEmpty()) return result;
+
+    var ids = result.items().stream().map(row -> UUID.fromString(row.get("id").toString())).toList();
+    LocalDate today = LocalDate.now(ZONE);
+    // Only the visible series, with the newest points in chart order.
+    var trends = new HashMap<String, List<Map<String, Object>>>();
+    for (var point : publicRows(marketRepo.findMacroTrends(ids, today.minusYears(10), today, 120))) {
+      String seriesId = point.remove("seriesId").toString();
+      trends.computeIfAbsent(seriesId, key -> new ArrayList<>()).add(point);
+    }
+    for (var row : result.items()) {
+      row.put("trend", trends.getOrDefault(row.get("id"), List.of()));
+    }
+    return result;
   }
 
   public Page<Map<String,Object>> macro(UUID id,LocalDate from,LocalDate to,int page,int size) {

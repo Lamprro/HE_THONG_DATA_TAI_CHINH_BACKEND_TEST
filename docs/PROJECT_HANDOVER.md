@@ -1,3 +1,9 @@
+# 12/12/2026 — Thành phần chỉ số và thẻ vĩ mô User
+
+API thành phần chỉ số chấp nhận 1–500 bản ghi. FE yêu cầu 500, đọc tiếp khi còn thành phần và chỉ dùng rổ ngoài khi hệ thống không có kết quả. Danh mục vĩ mô trả thêm trend cho từng chuỗi trên trang bằng một truy vấn dùng chung. Mỗi thẻ dùng tối đa 120 điểm có giá trị trong 10 năm, lấy mới nhất từ phiên bản ACTIVATED rồi xếp theo thời gian tăng dần. FE chỉ tải lịch sử của chuỗi được chọn khi vùng chi tiết hiện trên màn hình. Luồng cuộn Local AI giữ nguyên.
+
+30 bài User Java đạt gồm 18 ca PostgreSQL cô lập. FE build và 21 bài test đạt. Chrome với API giả lập xác nhận 12 thẻ dùng chung một request, một request chi tiết sau khi cuộn, rổ 30 và 501 thành phần lần lượt dùng một và hai request. Chưa đo trên production. Cần cập nhật Java trước FE để hỗ trợ trend và kích thước trang mới.
+
 # 12/12/2026 — Một yêu cầu cho mỗi trang Admin
 
 Admin gửi nguyên page và size cho tra cứu, lịch sử và bảng thị trường. Trang 1 tương ứng page=0. API console đã nhận 500 dòng. Bốn API đọc thị trường tăng giới hạn từ 100 lên 500 để tránh mất dòng khi chuyển trang. Cần đưa Java lên trước hoặc cùng FE.

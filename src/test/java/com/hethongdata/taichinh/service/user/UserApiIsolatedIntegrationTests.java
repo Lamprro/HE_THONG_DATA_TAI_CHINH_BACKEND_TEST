@@ -167,6 +167,42 @@ class UserApiIsolatedIntegrationTests {
     assertThat(result.get("securities").toString()).contains("10.00000000").doesNotContain("999","777");
     assertThat(result.get("indices").toString()).contains("ZZINDEX","1234");assertThat(result.get("indicesTruncated")).isEqualTo(false);
   }
+  @Test void membersAcceptUpToFiveHundredRows() {
+    var date = java.time.LocalDate.parse("2026-10-01");
+    for (int size : List.of(200, 500)) {
+      var page = market.members("ZZINDEX", date, 0, size);
+      assertThat(page.size()).isEqualTo(size);
+      assertThat(page.items()).hasSize(1);
+      assertThat(market.members("ZZINDEX", date, 1, size).items()).isEmpty();
+    }
+    assertThatThrownBy(() -> market.members("ZZINDEX", date, 0, 501))
+        .isInstanceOf(UserReadSupport.InvalidPaginationException.class);
+  }
+
+  @Test void trendsKeepNewestPublishedPointsInChartOrder() {
+    UUID extra = UUID.randomUUID();
+    var today = java.time.LocalDate.now(UserReadSupport.ZONE);
+    try {
+      db.update("insert into macro_series(id,data_source_id,code,name,is_active,unit) values (?,1,'ZZTREND','Test',true,'%')", extra);
+      db.update("""
+          insert into macro_observations(id,macro_series_id,observation_date,value,data_version_id)
+          select 1000+i, ?, cast(? as date)-i, i, case when i=0 then ? else ? end
+          from generate_series(0, 510) i
+          """, extra, today, REJECTED, VERSION);
+      var series = market.macroSeries(0, 25).items();
+      var row = series.stream().filter(r -> extra.toString().equals(r.get("id"))).findFirst().orElseThrow();
+      var trend = JSON.valueToTree(row.get("trend"));
+      assertThat(trend.size()).isEqualTo(120);
+      assertThat(trend.get(0).get("date").asText()).isEqualTo(today.minusDays(120).toString());
+      assertThat(trend.get(119).get("date").asText()).isEqualTo(today.minusDays(1).toString());
+      assertThat(trend.get(119).get("value").isTextual()).isTrue();
+      assertThat(trend.get(119).has("seriesId")).isFalse();
+    } finally {
+      db.update("delete from macro_observations where macro_series_id=?", extra);
+      db.update("delete from macro_series where id=?", extra);
+    }
+  }
+
   @Test void indexMembershipEndIsExclusiveAndMacroRejectsUnpublishedVersions() {
     var service=market;
     assertThat(service.indices(0,25).items()).hasSize(1);

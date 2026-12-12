@@ -4,7 +4,6 @@ import com.hethongdata.taichinh.application.port.ExternalFinancialDataPort;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchRequest;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchResponse;
 import com.hethongdata.taichinh.application.port.model.ExternalOperation;
-import com.hethongdata.taichinh.common.AppParams;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -15,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
 
@@ -75,19 +75,26 @@ public class ExternalFinancialDataController {
             @RequestParam(required = false) LocalDate start,
             @RequestParam(required = false) LocalDate end,
             @RequestParam(required = false) String interval,
-            @RequestParam Map<String, String> parameters) {
-        Map<String, String> providerParameters =
-                parameters.entrySet().stream()
-                        .filter(
-                                entry ->
-                                        !AppParams.EXTERNAL_FRAMEWORK_QUERY_PARAMS.contains(
-                                                entry.getKey()))
-                        .collect(
-                                java.util.stream.Collectors.toUnmodifiableMap(
-                                        Map.Entry::getKey, Map.Entry::getValue));
-        return passthrough(
-                new ExternalFetchRequest(
-                        operation, provider, symbol, start, end, interval, providerParameters));
+            @RequestParam(required = false) String statement,
+            @RequestParam(required = false) String period,
+            @RequestParam(name = "fiscal_date", required = false) LocalDate fiscalDate,
+            @RequestParam(name = "report_type", required = false) String reportType,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String site,
+            @RequestParam(name = "request_delay", required = false) BigDecimal requestDelay,
+            @RequestParam(required = false) String country,
+            @RequestParam(name = "include_monthly", required = false) Boolean includeMonthly,
+            @RequestParam(required = false) String url,
+            @RequestParam(name = "upstream_path", required = false) String upstreamPath,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String fields) {
+        return passthrough(ExternalFetchRequest.fromQuery(operation, provider, symbol, start, end, interval,
+                statement, period, fiscalDate, reportType, year, page, limit, site, requestDelay,
+                country, includeMonthly, url, upstreamPath, q, size, sort, fields));
     }
 
     /**

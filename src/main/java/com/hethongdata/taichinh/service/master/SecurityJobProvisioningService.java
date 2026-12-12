@@ -147,7 +147,7 @@ public class SecurityJobProvisioningService {
                         WEEKDAY_AFTER_MARKET_CLOSE_UTC,
                         "OHLCV",
                         provider,
-                        Map.of("lookbackDays", Integer.toString(EQUITY_OHLCV_LOOKBACK_DAYS))));
+                        Map.of()));
         jobs.add(
                 job(
                         security, source, "COMPANY", "COMPANY", DAILY_UTC, "COMPANY", provider,
@@ -199,12 +199,10 @@ public class SecurityJobProvisioningService {
         root.put("symbol", security.getSymbol());
         root.put("securityId", security.getId().toString());
         if ("OHLCV".equals(operation)) {
-            root.put("lookbackDays", Integer.parseInt(options.get("lookbackDays")));
+            root.put("lookbackDays", EQUITY_OHLCV_LOOKBACK_DAYS);
         }
         ObjectNode parameters = root.putObject("parameters");
-        options.entrySet().stream()
-                .filter(entry -> !"lookbackDays".equals(entry.getKey()))
-                .forEach(entry -> parameters.put(entry.getKey(), entry.getValue()));
+        options.forEach(parameters::put);
         String code =
                 source
                         + "_"

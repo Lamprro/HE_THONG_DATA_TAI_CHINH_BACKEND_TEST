@@ -1,3 +1,9 @@
+# 12/12/2026 — Khai báo tham số truy vấn HTTP
+
+Hai API tra cứu Admin và external-financial-data/fetch khai báo từng @RequestParam. Tên lạ hoặc trùng trả HTTP 400 trên hai tuyến này. Admin truyền DatasetFilters tới service và repository, giữ 26 bộ lọc, page/size và rowOnly. API fetch kiểm tra tùy chọn theo operation. RAW_PROXY qua HTTP chỉ nhận các khóa khai báo trong ExternalOperation.queryOptions(). Cần đối chiếu các client proxy tùy chỉnh trước khi triển khai. Cấu hình JSON của job nội bộ vẫn hỗ trợ tham số nhà cung cấp.
+
+Maven test đạt 299 bài, bỏ qua 134. MockMvc dùng service và cổng Python giả lập. Đã đối chiếu 26 tên bộ lọc giữa controller, danh mục và repository. Chưa chạy lại bộ Admin PostgreSQL cô lập hoặc gọi Python thật trong đợt này, chưa triển khai.
+
 # 12/12/2026 — Thành phần chỉ số và thẻ vĩ mô User
 
 API thành phần chỉ số chấp nhận 1–500 bản ghi. FE yêu cầu 500, đọc tiếp khi còn thành phần và chỉ dùng rổ ngoài khi hệ thống không có kết quả. Danh mục vĩ mô trả thêm trend cho từng chuỗi trên trang bằng một truy vấn dùng chung. Mỗi thẻ dùng tối đa 120 điểm có giá trị trong 10 năm, lấy mới nhất từ phiên bản ACTIVATED rồi xếp theo thời gian tăng dần. FE chỉ tải lịch sử của chuỗi được chọn khi vùng chi tiết hiện trên màn hình. Luồng cuộn Local AI giữ nguyên.

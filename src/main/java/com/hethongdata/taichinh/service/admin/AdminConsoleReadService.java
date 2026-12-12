@@ -99,18 +99,11 @@ public class AdminConsoleReadService {
   private List<String> columns(String name) {
     return repository.columns(name);
   }
-  public Map<String,Object> browse(String table, int page, int size, String search, String runId, String status) {
-    return browse(table,page,size,search,runId,status,Map.of());
-  }
-  public Map<String,Object> browse(String table, int page, int size, String search, String runId, String status,Map<String,String> exact) {
-    return browse(table,page,size,search,runId,status,exact,false);
-  }
-
-  public Map<String,Object> browse(String table, int page, int size, String search, String runId, String status,
-      Map<String,String> exact, boolean rowOnly) {
+  public Map<String,Object> browse(String table, int page, int size, String search, UUID runId, String status,
+      DatasetFilters filters, boolean rowOnly) {
     if (!TABLES.contains(table)) throw new IllegalArgumentException("Dataset is not available in the admin browser");
     if (page < 0 || size < 1 || size > 500 || page > 100000) throw new IllegalArgumentException("Invalid page or size (1..500)");
-    if (rowOnly && (!"admin_commands".equals(table) || page != 0 || size != 1 || parseUuid(exact.get("id")) == null)) {
+    if (rowOnly && (!"admin_commands".equals(table) || page != 0 || size != 1 || parseUuid(filters.id()) == null)) {
       throw new IllegalArgumentException("Single command row requires a command ID, page 0 and size 1");
     }
     var cols = columns(table);
@@ -119,16 +112,10 @@ public class AdminConsoleReadService {
     List<String> visible = cols.stream().filter(c -> !omitted.contains(c) && !sensitive(c)).toList();
     var searchable = repository.searchableColumns(table, visible);
 
-    for(var entry:exact.entrySet()) {
-      if(entry.getValue()==null || entry.getValue().isBlank()) continue;
-      if(!EXACT.contains(entry.getKey()) || !cols.contains(entry.getKey()))
-        throw new IllegalArgumentException("Unsupported dataset filter: "+entry.getKey());
-      if(entry.getValue().length()>200) throw new IllegalArgumentException("Exact filter is limited to 200 characters");
-    }
     if (search != null && !search.isBlank() && search.length()>100) {
       throw new IllegalArgumentException("Search is limited to 100 characters");
     }
-    if (runId != null && !runId.isBlank() && !cols.contains("ingestion_run_id")) {
+    if (runId != null && !cols.contains("ingestion_run_id")) {
       throw new IllegalArgumentException("Dataset has no ingestion run filter");
     }
     if (status != null && !status.isBlank()) {
@@ -140,7 +127,7 @@ public class AdminConsoleReadService {
         ? List.of("id", "action", "status", "created_at", "reason", "principal", "started_at").stream()
             .filter(visible::contains).toList()
         : visible;
-    var result = repository.browse(table, cols, projection, searchable, page, size, search, runId, status, exact);
+    var result = repository.browse(table, cols, projection, searchable, page, size, search, runId, status, filters);
     var rows = result.rawRows().stream().map(this::decode).toList();
     if (rowOnly) return Map.of("rows", rows);
     return Map.of("rows", rows, "total", result.total(), "page", page, "size", size,

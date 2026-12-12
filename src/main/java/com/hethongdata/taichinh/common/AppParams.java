@@ -15,10 +15,6 @@ public final class AppParams {
     /** Number of failed job executions allowed before the Redis retry budget disables the job. */
     public static final short DEFAULT_MAX_RETRIES = 10;
 
-    /** Query keys owned by this API, never forwarded to an upstream provider. */
-    public static final Set<String> EXTERNAL_FRAMEWORK_QUERY_PARAMS =
-            Set.of("operation", "provider", "symbol", "start", "end", "interval");
-
     public static final Set<String> DATA_SOURCE_TYPES =
             Set.of("API", "LIBRARY", "WEB", "RSS", "FILE", "MANUAL", "OTHER");
     public static final Set<String> LICENSE_STATUSES =

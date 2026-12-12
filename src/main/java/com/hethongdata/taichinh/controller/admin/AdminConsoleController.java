@@ -51,15 +51,49 @@ public class AdminConsoleController {
 
   @GetMapping("/datasets") public List<Map<String,Object>> datasets() { return reads.tables(); }
   @GetMapping("/runs/{runId}") public RunInspection runInspection(@PathVariable UUID runId) { return reads.inspectRun(runId); }
-  @GetMapping("/data/{dataset}") public Map<String,Object> data(@PathVariable String dataset,
-      @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size,
-      @RequestParam(required=false) String search,@RequestParam(required=false) String runId,
-      @RequestParam(required=false) String status,@RequestParam(defaultValue="false") boolean rowOnly,
-      @RequestParam Map<String,String> parameters) {
-    var exact=new LinkedHashMap<String,String>(parameters);
-    for(String framework:List.of("page","size","search","runId","status","rowOnly")) exact.remove(framework);
-    return rowOnly ? reads.browse(dataset,page,size,search,runId,status,exact,true)
-        : reads.browse(dataset,page,size,search,runId,status,exact);
+  @GetMapping("/data/{dataset}")
+  public Map<String,Object> data(@PathVariable String dataset,
+      @RequestParam(defaultValue="0") int page,
+      @RequestParam(defaultValue="25") int size,
+      @RequestParam(required=false) String search,
+      @RequestParam(name="runId", required=false) UUID ingestionRun,
+      @RequestParam(required=false) String status,
+      @RequestParam(defaultValue="false") boolean rowOnly,
+      @RequestParam(name="id", required=false) String id,
+      @RequestParam(name="raw_payload_id", required=false) UUID rawPayloadId,
+      @RequestParam(name="data_version_id", required=false) UUID dataVersionId,
+      @RequestParam(name="validation_target", required=false) String validationTarget,
+      @RequestParam(name="llm_run_id", required=false) UUID llmRunId,
+      @RequestParam(name="is_canonical", required=false) Boolean isCanonical,
+      @RequestParam(name="is_current", required=false) Boolean isCurrent,
+      @RequestParam(name="is_active", required=false) Boolean isActive,
+      @RequestParam(name="action", required=false) String action,
+      @RequestParam(name="ingestion_job_id", required=false) UUID ingestionJobId,
+      @RequestParam(name="security_id", required=false) UUID securityId,
+      @RequestParam(name="data_source_id", required=false) Long dataSourceId,
+      @RequestParam(name="parent_command_id", required=false) UUID parentCommandId,
+      @RequestParam(name="run_id", required=false) String runId,
+      @RequestParam(name="request_id", required=false) String requestId,
+      @RequestParam(name="symbol", required=false) String symbol,
+      @RequestParam(name="source_raw_payload_id", required=false) UUID sourceRawPayloadId,
+      @RequestParam(name="report_scope", required=false) String reportScope,
+      @RequestParam(name="revision_status", required=false) String revisionStatus,
+      @RequestParam(name="data_domain", required=false) String dataDomain,
+      @RequestParam(name="rule_code", required=false) String ruleCode,
+      @RequestParam(name="severity", required=false) String severity,
+      @RequestParam(name="handling_status", required=false) String handlingStatus,
+      @RequestParam(name="result_status", required=false) String resultStatus,
+      @RequestParam(name="interval_code", required=false) String intervalCode,
+      @RequestParam(name="ingestion_run_id", required=false) UUID ingestionRunId) {
+    var filters = new DatasetFilters(
+        id, rawPayloadId, dataVersionId, validationTarget,
+        llmRunId, isCanonical, isCurrent, isActive,
+        action, ingestionJobId, securityId, dataSourceId,
+        parentCommandId, runId, requestId, symbol,
+        sourceRawPayloadId, reportScope, revisionStatus, dataDomain,
+        ruleCode, severity, handlingStatus, resultStatus,
+        intervalCode, ingestionRunId);
+    return reads.browse(dataset, page, size, search, ingestionRun, status, filters, rowOnly);
   }
   @PostMapping("/commands") public ResponseEntity<Command> submit(@RequestBody CommandRequest body) {
     return ResponseEntity.accepted().body(commands.submit(body));

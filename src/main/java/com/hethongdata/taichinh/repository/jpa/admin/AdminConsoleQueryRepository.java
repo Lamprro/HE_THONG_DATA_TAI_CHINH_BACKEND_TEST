@@ -72,8 +72,21 @@ public class AdminConsoleQueryRepository {
         String.class, Map.of("table", table)).stream().filter(visible::contains).toList();
   }
 
+  private record ExactFilters(List<String> columns, List<String> conditions, Map<String, Object> bindings) {
+    void add(String column, Object value) {
+      if (value == null || value instanceof String text && text.isBlank()) return;
+      if (!columns.contains(column)) throw new IllegalArgumentException("Unsupported dataset filter: " + column);
+      if (value instanceof String text && text.length() > 200)
+        throw new IllegalArgumentException("Exact filter is limited to 200 characters");
+      String key = "exact_" + column;
+      String field = value instanceof String ? "cast(t." + column + " as text)" : "t." + column;
+      conditions.add(field + "=:" + key);
+      bindings.put(key, value);
+    }
+  }
+
   public BrowseResult browse(String table, List<String> cols, List<String> visible, List<String> searchable,
-      int page, int size, String search, String runId, String status, Map<String, String> exact) {
+      int page, int size, String search, UUID runId, String status, DatasetFilters criteria) {
     var labels = new LinkedHashMap<String, String>();
     if (cols.contains("security_id")) labels.put("symbol", "(select s.symbol from securities s where s.id=t.security_id)");
     if (cols.contains("company_id")) labels.put("company_name", "(select c.legal_name from companies c where c.id=t.company_id)");
@@ -102,13 +115,33 @@ public class AdminConsoleQueryRepository {
 
     var filters = new ArrayList<String>();
     var params = new HashMap<String, Object>();
-    int index = 0;
-    for (var entry : exact.entrySet()) {
-      if (entry.getValue() == null || entry.getValue().isBlank()) continue;
-      String key = "exact" + (index++);
-      filters.add("cast(t." + entry.getKey() + " as text)=:" + key);
-      params.put(key, entry.getValue());
-    }
+    var exact = new ExactFilters(cols, filters, params);
+    exact.add("id", criteria.id());
+    exact.add("raw_payload_id", criteria.rawPayloadId());
+    exact.add("data_version_id", criteria.dataVersionId());
+    exact.add("validation_target", criteria.validationTarget());
+    exact.add("llm_run_id", criteria.llmRunId());
+    exact.add("is_canonical", criteria.isCanonical());
+    exact.add("is_current", criteria.isCurrent());
+    exact.add("is_active", criteria.isActive());
+    exact.add("action", criteria.action());
+    exact.add("ingestion_job_id", criteria.ingestionJobId());
+    exact.add("security_id", criteria.securityId());
+    exact.add("data_source_id", criteria.dataSourceId());
+    exact.add("parent_command_id", criteria.parentCommandId());
+    exact.add("run_id", criteria.runId());
+    exact.add("request_id", criteria.requestId());
+    exact.add("symbol", criteria.symbol());
+    exact.add("source_raw_payload_id", criteria.sourceRawPayloadId());
+    exact.add("report_scope", criteria.reportScope());
+    exact.add("revision_status", criteria.revisionStatus());
+    exact.add("data_domain", criteria.dataDomain());
+    exact.add("rule_code", criteria.ruleCode());
+    exact.add("severity", criteria.severity());
+    exact.add("handling_status", criteria.handlingStatus());
+    exact.add("result_status", criteria.resultStatus());
+    exact.add("interval_code", criteria.intervalCode());
+    exact.add("ingestion_run_id", criteria.ingestionRunId());
 
     if (search != null && !search.isBlank()) {
       var searches = new ArrayList<String>();
@@ -130,9 +163,9 @@ public class AdminConsoleQueryRepository {
       if (!searches.isEmpty()) params.put("q", "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
     }
 
-    if (runId != null && !runId.isBlank()) {
+    if (runId != null) {
       filters.add("t.ingestion_run_id=:runId");
-      params.put("runId", UUID.fromString(runId));
+      params.put("runId", runId);
     }
 
     if (status != null && !status.isBlank()) {

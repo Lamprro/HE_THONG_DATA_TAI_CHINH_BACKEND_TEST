@@ -1,6 +1,8 @@
 package com.hethongdata.taichinh.application.port.model;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -46,6 +48,39 @@ public record ExternalFetchRequest(
                 && startDate.plusYears(maximumYears).isBefore(endDate)) {
             throw new IllegalArgumentException("Khoảng thời gian truy vấn vượt quá giới hạn của operation.");
         }
+    }
+
+    public static ExternalFetchRequest fromQuery(
+            ExternalOperation operation, String provider, String symbol, LocalDate start, LocalDate end,
+            String interval, String statement, String period, LocalDate fiscalDate, String reportType,
+            Integer year, Integer page, Integer limit, String site, BigDecimal requestDelay,
+            String country, Boolean includeMonthly, String url, String upstreamPath,
+            String q, Integer size, String sort, String fields) {
+        var options = new LinkedHashMap<String, String>();
+        add(options, "statement", statement);
+        add(options, "period", period);
+        add(options, "fiscal_date", fiscalDate);
+        add(options, "report_type", reportType);
+        add(options, "year", year);
+        add(options, "page", page);
+        add(options, "limit", limit);
+        add(options, "site", site);
+        add(options, "request_delay", requestDelay);
+        add(options, "country", country);
+        add(options, "include_monthly", includeMonthly);
+        add(options, "url", url);
+        add(options, "upstream_path", upstreamPath);
+        add(options, "q", q);
+        add(options, "size", size);
+        add(options, "sort", sort);
+        add(options, "fields", fields);
+        if (!operation.queryOptions().containsAll(options.keySet()))
+            throw new IllegalArgumentException("Unsupported query options for " + operation);
+        return new ExternalFetchRequest(operation, provider, symbol, start, end, interval, options);
+    }
+
+    private static void add(Map<String, String> options, String key, Object value) {
+        if (value != null) options.put(key, value.toString());
     }
 
     private static boolean requiresSymbol(ExternalOperation operation) {

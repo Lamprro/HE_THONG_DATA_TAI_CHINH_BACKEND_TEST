@@ -23,7 +23,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.Base64;
 import java.security.MessageDigest;
@@ -34,12 +33,6 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PythonExternalFinancialDataAdapter.class);
     private static final Set<String> EQUITY_PROVIDERS = Set.of("vnstock", "vndirect", "cafef");
-    private static final Set<String> FINANCIAL_PARAMETERS =
-            Set.of("period", "fiscal_date", "report_type", "year");
-    private static final Set<String> NEWS_PARAMETERS = Set.of("limit");
-    private static final Set<String> NEWS_FEED_PARAMETERS =
-            Set.of("site", "limit", "request_delay");
-    private static final Set<String> URL_FETCH_PARAMETERS = Set.of("url");
 
     private final RestClient restClient;
     private final PythonFinancialDataProperties properties;
@@ -64,7 +57,7 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
             addIfPresent(builder, "start", request.startDate());
             addIfPresent(builder, "end", request.endDate());
         }
-        allowedQueryParameters(request).forEach((name, value) -> builder.queryParam(name, value));
+        addQueryParameters(builder, request);
         return builder.build().encode().toUri();
     }
 
@@ -313,27 +306,36 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
         return "/api/v1/macro/" + provider + "/observations";
     }
 
-    private Map<String, String> allowedQueryParameters(ExternalFetchRequest request) {
-        Set<String> allowed =
-                switch (request.operation()) {
-                    case FINANCIAL_STATEMENT -> FINANCIAL_PARAMETERS;
-                    case FINANCIAL_DISCLOSURES -> Set.of("year", "page");
-                    case NEWS, EVENTS, NEWS_COMPANY -> NEWS_PARAMETERS;
-                    case NEWS_LATEST, NEWS_HISTORY -> NEWS_FEED_PARAMETERS;
-                    case RAW_PROXY -> request.parameters().keySet();
-                    case MACRO_OBSERVATIONS -> Set.of("country", "include_monthly");
-                    case FETCH_URL -> URL_FETCH_PARAMETERS;
-                    default -> Set.of();
-                };
-        return request.parameters().entrySet().stream()
-                .filter(entry -> allowed.contains(entry.getKey()))
-                .filter(
-                        entry ->
-                                !entry.getKey().equals("statement")
-                                        && !entry.getKey().equals("upstream_path"))
-                .collect(
-                        java.util.stream.Collectors.toUnmodifiableMap(
-                                Map.Entry::getKey, Map.Entry::getValue));
+    private void addQueryParameters(UriComponentsBuilder builder, ExternalFetchRequest request) {
+        var options = request.parameters();
+        switch (request.operation()) {
+            case FINANCIAL_STATEMENT -> {
+                addIfPresent(builder, "period", options.get("period"));
+                addIfPresent(builder, "fiscal_date", options.get("fiscal_date"));
+                addIfPresent(builder, "report_type", options.get("report_type"));
+                addIfPresent(builder, "year", options.get("year"));
+            }
+            case FINANCIAL_DISCLOSURES -> {
+                addIfPresent(builder, "year", options.get("year"));
+                addIfPresent(builder, "page", options.get("page"));
+            }
+            case NEWS, EVENTS, NEWS_COMPANY -> addIfPresent(builder, "limit", options.get("limit"));
+            case NEWS_LATEST, NEWS_HISTORY -> {
+                addIfPresent(builder, "site", options.get("site"));
+                addIfPresent(builder, "limit", options.get("limit"));
+                addIfPresent(builder, "request_delay", options.get("request_delay"));
+            }
+            case MACRO_OBSERVATIONS -> {
+                addIfPresent(builder, "country", options.get("country"));
+                addIfPresent(builder, "include_monthly", options.get("include_monthly"));
+            }
+            case FETCH_URL -> addIfPresent(builder, "url", options.get("url"));
+            // Stored proxy jobs can have provider-specific keys. Path selectors never enter the query.
+            case RAW_PROXY -> options.forEach((name, value) -> {
+                if (!name.equals("upstream_path") && !name.equals("statement")) builder.queryParam(name, value);
+            });
+            default -> { }
+        }
     }
 
     private String equityProvider(String provider) {

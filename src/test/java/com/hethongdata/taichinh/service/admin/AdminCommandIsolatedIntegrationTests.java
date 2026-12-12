@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.admin;
 
+import static com.hethongdata.taichinh.service.admin.AdminConsoleSafetyTests.EMPTY;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
 
 import static org.assertj.core.api.Assertions.*;
@@ -227,14 +228,14 @@ class AdminCommandIsolatedIntegrationTests {
     UUID run=UUID.randomUUID();
     for(int i=0;i<7;i++) db.update("insert into ingestion_runs values (?,?,'FAILED',now(),cast('{\"secret\":\"hidden\"}' as jsonb),12345678901234567890.125)",UUID.randomUUID(),run);
     var reads=reads();
-    var first=reads.browse("ingestion_runs",0,3,null,run.toString(),"FAILED");
-    var second=reads.browse("ingestion_runs",1,3,null,run.toString(),"FAILED");
+    var first=reads.browse("ingestion_runs",0,3,null,run,"FAILED",EMPTY, false);
+    var second=reads.browse("ingestion_runs",1,3,null,run,"FAILED",EMPTY, false);
     assertThat(first.get("total")).isEqualTo(7L);
     assertThat(first.get("rows").toString()).contains("12345678901234567890.125").doesNotContain("hidden","payload");
     assertThat(first.get("rows")).isNotEqualTo(second.get("rows"));
-    assertThat(reads.browse("ingestion_runs",0,25,null,null,"SUCCESS").get("total")).isEqualTo(0L);
-    assertThat(reads.browse("ingestion_runs",0,25,"hidden",null,null).get("total")).isEqualTo(0L);
-    assertThat(reads.browse("ingestion_runs",0,25,"FAILED",null,null).get("total")).isEqualTo(7L);
+    assertThat(reads.browse("ingestion_runs",0,25,null,null,"SUCCESS",EMPTY, false).get("total")).isEqualTo(0L);
+    assertThat(reads.browse("ingestion_runs",0,25,"hidden",null,null,EMPTY, false).get("total")).isEqualTo(0L);
+    assertThat(reads.browse("ingestion_runs",0,25,"FAILED",null,null,EMPTY, false).get("total")).isEqualTo(7L);
   }
   @Test void financialRowsHaveReadableSymbolMetricPeriodAndSearchBySymbolOrMetric() {
     UUID security=UUID.randomUUID(),period=UUID.randomUUID();
@@ -244,11 +245,11 @@ class AdminCommandIsolatedIntegrationTests {
     db.update("insert into financial_metrics values (?,?,1,?,22.123456789012345,now())",UUID.randomUUID(),security,period);
     var reads=reads();
     for(String search:List.of("FPT","ROAE")) {
-      var result=reads.browse("financial_metrics",0,25,search,null,null);
+      var result=reads.browse("financial_metrics",0,25,search,null,null,EMPTY, false);
       assertThat(result.get("total")).isEqualTo(1L);
       assertThat(result.get("rows").toString()).contains("FPT","ROAE","2026-06-30","22.123456789012345");
     }
-    assertThat(reads.browse("financial_metrics",0,25,"VCB",null,null).get("total")).isEqualTo(0L);
+    assertThat(reads.browse("financial_metrics",0,25,"VCB",null,null,EMPTY, false).get("total")).isEqualTo(0L);
   }
   @Test void cancellationAndRetryKeepTheOriginalCommand() {
     UUID job=UUID.randomUUID();var first=service.submit(request(UUID.randomUUID(),job,"Reviewed job"));UUID id=first.id();
@@ -293,7 +294,7 @@ class AdminCommandIsolatedIntegrationTests {
           request_json, principal, status)
         values (?, ?, ?, 'RUN_JOB', 'job:test', 'review prices', '{"debug": true}', 'operator', 'QUEUED')
         """, id, UUID.randomUUID(), "a".repeat(64));
-    var filter = Map.of("id", id.toString());
+    var filter = AdminConsoleSafetyTests.filters(id.toString(), null, null, null, null);
     var result = reads().browse("admin_commands", 0, 1, "review", null, "QUEUED", filter, true);
     var rows = (List<?>) result.get("rows");
     assertThat(rows).hasSize(1);

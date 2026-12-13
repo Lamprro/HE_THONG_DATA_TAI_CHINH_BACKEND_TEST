@@ -46,6 +46,13 @@ public interface AdminConsoleQueryRepository extends JpaRepository<AdminCommandE
   boolean databaseUp();
 
   @Query(value = """
+      select table_name, column_name from information_schema.columns
+      where table_schema=current_schema() and table_name in (:names)
+      order by table_name, ordinal_position
+      """, nativeQuery = true)
+  List<Object[]> catalogColumns(@Param("names") List<String> names);
+
+  @Query(value = """
       select column_name from information_schema.columns where table_schema=current_schema() and table_name=:name order by ordinal_position
       """, nativeQuery = true)
   List<String> columns(@Param("name") String name);

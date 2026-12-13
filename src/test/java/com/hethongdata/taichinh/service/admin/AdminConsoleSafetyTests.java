@@ -1,7 +1,6 @@
 package com.hethongdata.taichinh.service.admin;
 
 import com.hethongdata.taichinh.dto.admin.AdminJson;
-import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.DatasetFilters;
 import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -17,36 +16,21 @@ import java.util.Optional;
 import java.util.UUID;
 
 class AdminConsoleSafetyTests {
-  static DatasetFilters filters(String id, String symbol, Boolean active, String domain, String severity) {
-    return new DatasetFilters(id, null, null, null, null, null, null, active,
-        null, null, null, null, null, null, null, symbol,
-        null, null, null, domain, null, severity, null, null, null, null);
-  }
-
-  static final DatasetFilters EMPTY = filters(null, null, null, null, null);
-
-  @Test void rejectsUnknownColumnsAndLongValuesBeforeQueryingRows() {
+  @Test void rejectsLongValuesBeforeQueryingRows() {
     var repo = mock(AdminConsoleQueryRepository.class);
     var service = new AdminConsoleReadService(repo, mock(ValidationResultJpaRepository.class), mock(AccountJpaRepository.class), new ObjectMapper());
     var columns = List.of("id", "severity");
     when(repo.columns("validation_rules")).thenReturn(columns);
-    var filters = filters(null, "FPT", null, null, null);
-    assertThatThrownBy(() -> service.browse("validation_rules",
-        0, 25, null, null, null, filters, false)).isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("symbol");
-    var tooLong = filters(null, null, null, null, "x".repeat(201));
-    assertThatThrownBy(() -> service.browse("validation_rules",
-        0, 25, null, null, null, tooLong, false)).isInstanceOf(IllegalArgumentException.class)
+    assertThatThrownBy(() -> service.browseValidationRules(0, 25, "", null, null, null, "x".repeat(201)))
+        .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("200");
     org.mockito.Mockito.verify(repo, org.mockito.Mockito.never()).browseValidationRules(anyList(), any(), any(), any(), any(), anyString(), anyList(), any());
   }
 
-  @Test void deniesNonAllowlistedIdentifiersBeforeOpeningDatabase() {
+  @Test void rejectsInvalidPagesBeforeOpeningDatabase() {
     var service=new AdminConsoleReadService(mock(AdminConsoleQueryRepository.class),mock(ValidationResultJpaRepository.class),mock(AccountJpaRepository.class),new ObjectMapper());
-    for(String table:java.util.List.of("accounts","system_settings","market_prices;drop table companies","public.market_prices"))
-      assertThatThrownBy(()->service.browse(table,0,25,null,null,null,EMPTY, false)).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(()->service.browse("market_prices",-1,25,null,null,null,EMPTY, false)).isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(()->service.browse("market_prices",0,501,null,null,null,EMPTY, false)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.browseFinancialPeriods(-1, 25, "", null)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.browseFinancialPeriods(0, 501, "", null)).isInstanceOf(IllegalArgumentException.class);
   }
   @Test void redactsNestedCredentialsAndPreservesFinancialDecimalText() throws Exception {
     var json=new ObjectMapper().enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
@@ -105,11 +89,10 @@ class AdminConsoleSafetyTests {
     when(repo.columns("validation_rules")).thenReturn(List.of("id", "code", "name", "data_domain", "severity", "is_active", "created_at", "updated_at"));
     when(repo.searchableColumns(org.mockito.ArgumentMatchers.eq("validation_rules"), org.mockito.ArgumentMatchers.anyList()))
         .thenReturn(List.of("code", "name", "data_domain", "severity"));
-    var filter = filters(null, null, true, "MARKET_PRICE", "ERROR");
     when(repo.browseValidationRules(anyList(), isNull(), eq(true), eq("MARKET_PRICE"), eq("ERROR"),
         eq(""), anyList(), any())).thenReturn(new PageImpl<>(List.of("{\"id\":1,\"code\":\"PRICE_OHLC_VALID\"}")));
 
-    var page = service.browse("validation_rules", 0, 50, null, null, null, filter, false);
+    var page = service.browseValidationRules(0, 50, "", null, true, "MARKET_PRICE", "ERROR");
     assertThat(page.get("total")).isEqualTo(1L);
     assertThat((List<?>) page.get("rows")).hasSize(1);
   }

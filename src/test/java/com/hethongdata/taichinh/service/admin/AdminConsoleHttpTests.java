@@ -17,6 +17,7 @@ import com.hethongdata.taichinh.config.OpenApiConfiguration;
 import com.hethongdata.taichinh.scheduler.SchedulerControls;
 import com.hethongdata.taichinh.security.SecurityConfiguration;
 import com.hethongdata.taichinh.controller.admin.AdminConsoleController;
+import com.hethongdata.taichinh.controller.admin.AdminRecordsController;
 import com.hethongdata.taichinh.controller.admin.CatalogAdminController;
 import com.hethongdata.taichinh.service.ingestion.IngestionJobCatalogService;
 import com.hethongdata.taichinh.service.llm.LlmPromptCatalog;
@@ -62,7 +63,7 @@ class AdminConsoleHttpTests {
     @EnableAutoConfiguration(exclude = DataSourceAutoConfiguration.class)
     @Import({SecurityConfiguration.class, OpenApiConfiguration.class,
         com.hethongdata.taichinh.controller.admin.ValidationAdminController.class,
-        AdminConsoleController.class, AdminCommandEvents.class, CatalogAdminController.class, AdminRuntimeService.class, SchedulerControls.class,
+        AdminConsoleController.class, AdminRecordsController.class, AdminCommandEvents.class, CatalogAdminController.class, AdminRuntimeService.class, SchedulerControls.class,
         com.hethongdata.taichinh.controller.admin.LocalAiAdminController.class, AuthController.class, AccountSecurityService.class, ApiExceptionHandler.class})
     static class Config {}
 
@@ -85,6 +86,17 @@ class AdminConsoleHttpTests {
     @BeforeEach
     void schedulerStore() {
         when(redis.<String, String>opsForHash()).thenReturn(schedulerSettings);
+    }
+
+    @Test
+    void recordLookupRequiresAdmin() throws Exception {
+        String path = "/api/admin/records/market-prices?size=500";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", "Bearer " + TestJwt.accessToken("viewer", "USER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", OPERATOR)).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/console/data/market_prices").header("Authorization", OPERATOR))
+                .andExpect(status().isNotFound());
     }
 
     @Test

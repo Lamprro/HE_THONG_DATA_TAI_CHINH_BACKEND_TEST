@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.controller;
 import com.hethongdata.taichinh.application.port.ExternalFinancialDataPort;
 import com.hethongdata.taichinh.application.port.model.*;
 import com.hethongdata.taichinh.config.QueryParameterConfig;
-import com.hethongdata.taichinh.controller.admin.AdminConsoleController;
+import com.hethongdata.taichinh.controller.admin.AdminRecordsController;
 import com.hethongdata.taichinh.controller.exception.ApiExceptionHandler;
 import com.hethongdata.taichinh.service.admin.AdminConsoleReadService;
 import java.net.URI;
@@ -19,36 +19,40 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class QueryParameterTests {
-    private static final String DATA = "/api/admin/console/data/";
+    private static final String DATA = "/api/admin/records/";
     private static final String FETCH = "/api/external-financial-data/fetch";
     private final AdminConsoleReadService reads = mock(AdminConsoleReadService.class);
     private final ExternalFinancialDataPort port = mock(ExternalFinancialDataPort.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-            new AdminConsoleController(reads, null, null, null, null),
+            new AdminRecordsController(reads),
             new ExternalFinancialDataController(port))
             .addInterceptors(new QueryParameterConfig())
             .setControllerAdvice(new ApiExceptionHandler()).build();
 
     @Test void typedFiltersAndPagination() throws Exception {
         UUID run = UUID.randomUUID();
-        mvc.perform(get(DATA + "raw_payloads").param("size", "500").param("runId", run.toString())
+        mvc.perform(get(DATA + "raw-payloads").param("size", "500").param("ingestion_run_id", run.toString())
                 .param("data_source_id", "42")).andExpect(status().isOk());
-        verify(reads).browse(eq("raw_payloads"), eq(0), eq(500), isNull(), eq(run), isNull(),
-                argThat(f -> Long.valueOf(42).equals(f.dataSourceId()) && f.isActive() == null), eq(false));
+        verify(reads).browseRawPayloads(0, 500, "", null, null, 42L, run);
     }
 
     @Test void singleRowPreservesStatusAndId() throws Exception {
-        String id = UUID.randomUUID().toString();
-        mvc.perform(get(DATA + "admin_commands").param("size", "1").param("id", id)
-                .param("status", "QUEUED").param("rowOnly", "true")).andExpect(status().isOk());
-        verify(reads).browse(eq("admin_commands"), eq(0), eq(1), isNull(), isNull(), eq("QUEUED"),
-                argThat(f -> id.equals(f.id())), eq(true));
+        UUID id = UUID.randomUUID();
+        mvc.perform(get(DATA + "admin-commands").param("size", "1").param("id", id.toString())
+                .param("status", "QUEUED")).andExpect(status().isOk());
+        verify(reads).browseAdminCommands(0, 1, "", id, null, null, "QUEUED");
+    }
+
+    @Test void noGenericTableLookup() throws Exception {
+        mvc.perform(get(DATA + "accounts")).andExpect(status().isNotFound());
+        mvc.perform(get(DATA + "financial-periods").param("severity", "ERROR")).andExpect(status().isBadRequest());
+        verifyNoInteractions(reads);
     }
 
     @Test void invalidOrDuplicateInputsNeverReachService() throws Exception {
         for (String name : new String[]{"security_id", "data_source_id", "is_current", "symbl", "runId"})
-            mvc.perform(get(DATA + "market_prices").param(name, "invalid")).andExpect(status().isBadRequest());
-        mvc.perform(get(DATA + "admin_commands").param("id", "a", "b")).andExpect(status().isBadRequest());
+            mvc.perform(get(DATA + "market-prices").param(name, "invalid")).andExpect(status().isBadRequest());
+        mvc.perform(get(DATA + "admin-commands").param("id", "a", "b")).andExpect(status().isBadRequest());
         verifyNoInteractions(reads);
     }
 

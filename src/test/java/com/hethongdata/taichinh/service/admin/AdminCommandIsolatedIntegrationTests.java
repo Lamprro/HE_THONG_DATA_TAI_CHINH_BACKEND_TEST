@@ -3,7 +3,6 @@ import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaReposito
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationRuleJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
 
-import static com.hethongdata.taichinh.service.admin.AdminConsoleSafetyTests.EMPTY;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
 
 import static org.assertj.core.api.Assertions.*;
@@ -240,14 +239,19 @@ class AdminCommandIsolatedIntegrationTests {
     UUID run=UUID.randomUUID();
     for(int i=0;i<7;i++) db.update("insert into ingestion_runs values (?,?,'FAILED',now(),cast('{\"secret\":\"hidden\"}' as jsonb),12345678901234567890.125)",UUID.randomUUID(),run);
     var reads=reads();
-    var first=reads.browse("ingestion_runs",0,3,null,run,"FAILED",EMPTY, false);
-    var second=reads.browse("ingestion_runs",1,3,null,run,"FAILED",EMPTY, false);
+    var catalog = reads.tables();
+    assertThat(catalog).hasSize(25);
+    var runs = catalog.stream().filter(table -> "ingestion_runs".equals(table.get("name"))).findFirst().orElseThrow();
+    assertThat(runs.get("available")).isEqualTo(true);
+    assertThat(runs.get("exactFilters").toString()).contains("id").doesNotContain("payload");
+    var first=reads.browseIngestionRuns(0, 3, "", null, null, null, "FAILED");
+    var second=reads.browseIngestionRuns(1, 3, "", null, null, null, "FAILED");
     assertThat(first.get("total")).isEqualTo(7L);
     assertThat(first.get("rows").toString()).contains("12345678901234567890.125").doesNotContain("hidden","payload");
     assertThat(first.get("rows")).isNotEqualTo(second.get("rows"));
-    assertThat(reads.browse("ingestion_runs",0,25,null,null,"SUCCESS",EMPTY, false).get("total")).isEqualTo(0L);
-    assertThat(reads.browse("ingestion_runs",0,25,"hidden",null,null,EMPTY, false).get("total")).isEqualTo(0L);
-    assertThat(reads.browse("ingestion_runs",0,25,"FAILED",null,null,EMPTY, false).get("total")).isEqualTo(7L);
+    assertThat(reads.browseIngestionRuns(0, 25, "", null, null, null, "SUCCESS").get("total")).isEqualTo(0L);
+    assertThat(reads.browseIngestionRuns(0, 25, "hidden", null, null, null, null).get("total")).isEqualTo(0L);
+    assertThat(reads.browseIngestionRuns(0, 25, "FAILED", null, null, null, null).get("total")).isEqualTo(7L);
   }
   @Test void financialRowsHaveReadableSymbolMetricPeriodAndSearchBySymbolOrMetric() {
     UUID security=UUID.randomUUID(),period=UUID.randomUUID();
@@ -257,11 +261,11 @@ class AdminCommandIsolatedIntegrationTests {
     db.update("insert into financial_metrics values (?,?,1,?,22.123456789012345,now())",UUID.randomUUID(),security,period);
     var reads=reads();
     for(String search:List.of("FPT","ROAE")) {
-      var result=reads.browse("financial_metrics",0,25,search,null,null,EMPTY, false);
+      var result=reads.browseFinancialMetrics(0, 25, search, null, null, null, null, null, null);
       assertThat(result.get("total")).isEqualTo(1L);
       assertThat(result.get("rows").toString()).contains("FPT","ROAE","2026-06-30","22.123456789012345");
     }
-    assertThat(reads.browse("financial_metrics",0,25,"VCB",null,null,EMPTY, false).get("total")).isEqualTo(0L);
+    assertThat(reads.browseFinancialMetrics(0, 25, "VCB", null, null, null, null, null, null).get("total")).isEqualTo(0L);
   }
   @Test void cancellationAndRetryKeepTheOriginalCommand() {
     UUID job=UUID.randomUUID();var first=service.submit(request(UUID.randomUUID(),job,"Reviewed job"));UUID id=first.id();
@@ -329,17 +333,11 @@ class AdminCommandIsolatedIntegrationTests {
     assertThat(page.content().getFirst().createdAt()).isNotNull();
     assertThat(service.commandHistory(0, 1, id, "FAILED", "review").content()).isEmpty();
     assertThat(service.commandHistory(0, 500, null, "", "").totalElements()).isEqualTo(1);
-    var filter = AdminConsoleSafetyTests.filters(id.toString(), null, null, null, null);
-    var result = reads().browse("admin_commands", 0, 1, "review", null, "QUEUED", filter, true);
-    var rows = (List<?>) result.get("rows");
-    assertThat(rows).hasSize(1);
-    var row = (com.fasterxml.jackson.databind.JsonNode) rows.getFirst();
+    var row = json.valueToTree(page.content().getFirst());
     assertThat(row.path("status").asText()).isEqualTo("QUEUED");
     assertThat(row.path("id").asText()).isEqualTo(id.toString());
     assertThat(row.has("request_json")).isFalse();
     assertThat(row.has("result_json")).isFalse();
-    var filtered = reads().browse("admin_commands", 0, 1, "review", null, "FAILED", filter, true);
-    assertThat((List<?>) filtered.get("rows")).isEmpty();
   }
 
   @Test void pagedHistoryMatchesTheSelectedRunAndLatestBuild() {

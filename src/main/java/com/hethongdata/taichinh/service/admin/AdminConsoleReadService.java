@@ -28,10 +28,39 @@ public class AdminConsoleReadService {
       "admin_commands");
   private static final Set<String> OMIT = Set.of("body", "payload", "raw_text", "payload_json", "request_headers", "response_headers",
       "response_snapshot", "response_text", "request_body");
-  private static final Set<String> EXACT = Set.of("id","raw_payload_id","data_version_id","validation_target","llm_run_id",
-      "is_canonical","is_current","is_active","action","ingestion_job_id","security_id","data_source_id","parent_command_id",
-      "run_id","request_id","symbol","source_raw_payload_id","report_scope","revision_status",
-      "data_domain","rule_code","severity","handling_status","result_status","interval_code","ingestion_run_id");
+  private static final Map<String, List<String>> FILTERS = Map.ofEntries(
+      Map.entry("ingestion_runs", List.of("id", "ingestion_job_id", "data_source_id")),
+      Map.entry("raw_payloads", List.of("id", "security_id", "data_source_id", "ingestion_run_id")),
+      Map.entry("validation_results", List.of("id", "raw_payload_id", "validation_target", "llm_run_id",
+        "rule_code", "severity", "handling_status", "result_status", "ingestion_run_id")),
+      Map.entry("validation_rules", List.of("id", "is_active", "data_domain", "severity")),
+      Map.entry("data_versions", List.of("id", "data_domain", "ingestion_run_id")),
+      Map.entry("market_prices", List.of("id", "raw_payload_id", "data_version_id", "is_canonical",
+        "security_id", "data_source_id", "interval_code")),
+      Map.entry("financial_statements", List.of("id", "raw_payload_id", "data_version_id", "is_canonical",
+        "is_current", "security_id", "data_source_id", "report_scope")),
+      Map.entry("financial_statement_items", List.of("id")),
+      Map.entry("financial_periods", List.of("id")),
+      Map.entry("financial_metrics", List.of("id", "raw_payload_id", "data_version_id", "is_canonical",
+        "security_id", "data_source_id")),
+      Map.entry("metric_definitions", List.of("id")),
+      Map.entry("market_indices", List.of("id", "is_active")),
+      Map.entry("index_prices", List.of("id", "raw_payload_id", "data_version_id", "is_canonical",
+        "data_source_id", "interval_code")),
+      Map.entry("security_index_memberships", List.of("id", "security_id")),
+      Map.entry("macro_series", List.of("id", "is_active", "data_source_id")),
+      Map.entry("macro_observations", List.of("id", "raw_payload_id", "data_version_id")),
+      Map.entry("news_articles", List.of("id", "raw_payload_id", "data_source_id")),
+      Map.entry("llm_runs", List.of("id", "security_id")),
+      Map.entry("llm_run_attempts", List.of("id")),
+      Map.entry("llm_validation_rounds", List.of("id")),
+      Map.entry("llm_results", List.of("id", "llm_run_id", "is_current", "security_id")),
+      Map.entry("llm_prompt_templates", List.of("id")),
+      Map.entry("security_foreign_observations", List.of("id", "raw_payload_id", "data_version_id",
+        "is_canonical", "security_id", "data_source_id")),
+      Map.entry("security_reference_observations", List.of("id", "raw_payload_id", "data_version_id",
+        "security_id", "data_source_id")),
+      Map.entry("admin_commands", List.of("id", "action", "parent_command_id")));
   private static final Map<String, String> DOMAIN_OUTPUT_TABLES = Map.of(
       "MARKET_PRICE", "market_prices",
       "MARKET_INDEX", "index_prices",
@@ -43,10 +72,6 @@ public class AdminConsoleReadService {
       "SECURITY_REFERENCE", "security_reference_observations",
       "NEWS", "news_articles",
       "NEWS_DATA", "news_articles");
-  private Set<String> omitted(String table) {
-    var result=new HashSet<>(OMIT);
-    return result;
-  }
   private final AdminConsoleQueryRepository repository;
   private final ValidationResultJpaRepository validation;
   private final AccountJpaRepository accounts;
@@ -111,165 +136,217 @@ public class AdminConsoleReadService {
     return repository.databaseUp();
   }
   public List<Map<String, Object>> tables() {
+    Map<String, List<String>> catalog = new HashMap<>();
+    for (var row : repository.catalogColumns(TABLES)) {
+      catalog.computeIfAbsent((String) row[0], key -> new ArrayList<>()).add((String) row[1]);
+    }
     return TABLES.stream().map(name -> {
-      var columns = columns(name);
-      return Map.<String,Object>of("name", name, "available", !columns.isEmpty(), "columns", columns,
-          "exactFilters",columns.stream().filter(EXACT::contains).toList(),"omittedColumns",omitted(name));
+      var columns = catalog.getOrDefault(name, List.of());
+      var filters = FILTERS.get(name).stream().filter(columns::contains).toList();
+      return Map.<String, Object>of("name", name, "available", !columns.isEmpty(), "columns", columns,
+          "exactFilters", filters, "omittedColumns", OMIT);
     }).toList();
   }
   private List<String> columns(String name) {
     return repository.columns(name);
   }
-  public Map<String,Object> browse(String table, int page, int size, String search, UUID runId, String status,
-      DatasetFilters filters, boolean rowOnly) {
-    if (!TABLES.contains(table)) throw new IllegalArgumentException("Dataset is not available in the admin browser");
-    if (page < 0 || size < 1 || size > 500 || page > 100000) throw new IllegalArgumentException("Invalid page or size (1..500)");
-    if (rowOnly && (!"admin_commands".equals(table) || page != 0 || size != 1 || parseUuid(filters.id()) == null)) {
-      throw new IllegalArgumentException("Single command row requires a command ID, page 0 and size 1");
-    }
-    var cols = columns(table);
-    if (cols.isEmpty()) throw new IllegalArgumentException("Dataset is not installed on this deployment");
-    var omitted=omitted(table);
-    List<String> visible = cols.stream().filter(c -> !omitted.contains(c) && !AdminJson.sensitive(c)).toList();
-    var searchable = repository.searchableColumns(table, visible);
+  private record Lookup(List<String> visible, List<String> searchable, PageRequest page, String search) {}
 
-    if (search != null && !search.isBlank() && search.length()>100) {
-      throw new IllegalArgumentException("Search is limited to 100 characters");
-    }
-    if (runId != null && !cols.contains("ingestion_run_id")) {
-      throw new IllegalArgumentException("Dataset has no ingestion run filter");
-    }
-    if (status != null && !status.isBlank()) {
-      String column = cols.contains("result_status") ? "result_status" : "status";
-      if (!cols.contains(column)) throw new IllegalArgumentException("Dataset has no status filter");
-    }
-
-    List<String> projection = rowOnly
-        ? List.of("id", "action", "status", "created_at", "reason", "principal", "started_at").stream()
-            .filter(visible::contains).toList()
-        : visible;
-    var result = datasetPage(table, cols, projection, searchable,
-        rowOnly ? Pageable.unpaged() : PageRequest.of(page, size), search, runId, status, filters);
-    var rows = result.getContent().stream().map(this::decode).toList();
-    if (rowOnly) return Map.of("rows", rows);
-    return Map.of("rows", rows, "total", result.getTotalElements(), "page", page, "size", size,
-        "columns", visible, "numberEncoding", "decimal strings preserve precision", "omittedColumns", omitted);
+  private Lookup lookup(String table, int page, int size, String search) {
+    var request = HistoryPage.request(page, size, search);
+    var visible = columns(table).stream().filter(c -> !OMIT.contains(c) && !AdminJson.sensitive(c)).toList();
+    if (visible.isEmpty()) throw new IllegalArgumentException("Dataset is not installed on this deployment");
+    var searchable = search.isBlank() ? List.<String>of() : repository.searchableColumns(table, visible);
+    return new Lookup(visible, searchable.isEmpty() ? List.of("") : searchable, request, search.isBlank() ? "" : search);
   }
 
-  private void validateFilter(List<String> columns, String column, Object value) {
-    if (value == null || value instanceof String text && text.isBlank()) return;
-    if (!columns.contains(column)) throw new IllegalArgumentException("Unsupported dataset filter: " + column);
-    if (value instanceof String text && text.length() > 200)
-      throw new IllegalArgumentException("Exact filter is limited to 200 characters");
+  private Map<String, Object> rows(Page<String> result) {
+    return Map.of("rows", result.getContent().stream().map(this::decode).toList(),
+        "total", result.getTotalElements(), "page", result.getNumber(), "size", result.getSize());
   }
 
-  private String optional(String value) {
-    return value == null || value.isBlank() ? null : value;
+  private String exact(String value) {
+    if (value == null || value.isBlank()) return null;
+    if (value.length() > 200) throw new IllegalArgumentException("Exact filter is limited to 200 characters");
+    return value;
   }
 
-  private Page<String> datasetPage(String table, List<String> cols, List<String> visible, List<String> searchable,
-      Pageable page, String search, UUID runId, String status, DatasetFilters criteria) {
-    validateFilter(cols, "id", criteria.id());
-    String id = optional(criteria.id());
-    UUID uuid = parseUuid(id);
-    Long numericId = null;
-    if (id != null) {
-      switch (table) {
-        case "index_prices", "macro_observations", "market_prices", "metric_definitions", "validation_rules" -> {
-          try { numericId = Long.valueOf(id); }
-          catch (NumberFormatException ex) { return Page.empty(page); }
-        }
-        case "llm_run_attempts", "llm_validation_rounds" -> { /* Legacy identifiers are text. */ }
-        default -> { if (uuid == null) return Page.empty(page); }
-      }
-    }
-    validateFilter(cols, "raw_payload_id", criteria.rawPayloadId());
-    validateFilter(cols, "data_version_id", criteria.dataVersionId());
-    validateFilter(cols, "validation_target", criteria.validationTarget());
-    validateFilter(cols, "llm_run_id", criteria.llmRunId());
-    validateFilter(cols, "is_canonical", criteria.isCanonical());
-    validateFilter(cols, "is_current", criteria.isCurrent());
-    validateFilter(cols, "is_active", criteria.isActive());
-    validateFilter(cols, "action", criteria.action());
-    validateFilter(cols, "ingestion_job_id", criteria.ingestionJobId());
-    validateFilter(cols, "security_id", criteria.securityId());
-    validateFilter(cols, "data_source_id", criteria.dataSourceId());
-    validateFilter(cols, "parent_command_id", criteria.parentCommandId());
-    validateFilter(cols, "run_id", criteria.runId());
-    validateFilter(cols, "request_id", criteria.requestId());
-    validateFilter(cols, "symbol", criteria.symbol());
-    validateFilter(cols, "source_raw_payload_id", criteria.sourceRawPayloadId());
-    validateFilter(cols, "report_scope", criteria.reportScope());
-    validateFilter(cols, "revision_status", criteria.revisionStatus());
-    validateFilter(cols, "data_domain", criteria.dataDomain());
-    validateFilter(cols, "rule_code", criteria.ruleCode());
-    validateFilter(cols, "severity", criteria.severity());
-    validateFilter(cols, "handling_status", criteria.handlingStatus());
-    validateFilter(cols, "result_status", criteria.resultStatus());
-    validateFilter(cols, "interval_code", criteria.intervalCode());
-    validateFilter(cols, "ingestion_run_id", criteria.ingestionRunId());
+  private String statuses(String status) {
+    if (exact(status) == null) return "";
+    var values = Arrays.stream(status.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList();
+    if (values.isEmpty()) throw new IllegalArgumentException("Invalid status");
+    return String.join(",", values);
+  }
 
-    if (runId != null && criteria.ingestionRunId() != null && !runId.equals(criteria.ingestionRunId())) return Page.empty(page);
-    validateFilter(cols, "ingestion_run_id", runId);
-    UUID ingestionRunId = runId == null ? criteria.ingestionRunId() : runId;
-    search = search == null || search.isBlank() ? "" : search;
-    if (searchable.isEmpty()) searchable = List.of("");
-    String statuses = status == null ? "" : Arrays.stream(status.split(",")).map(String::trim)
-        .filter(part -> !part.isEmpty()).collect(java.util.stream.Collectors.joining(","));
-    if (statuses.isEmpty() && status != null && !status.isBlank()) return Page.empty(page);
-    return switch (table) {
-      case "ingestion_runs" -> repository.browseIngestionRuns(visible,
-          uuid, criteria.ingestionJobId(), criteria.dataSourceId(), statuses, search, searchable, page);
-      case "raw_payloads" -> repository.browseRawPayloads(visible,
-          uuid, criteria.securityId(), criteria.dataSourceId(), ingestionRunId, search, searchable, page);
-      case "validation_results" -> repository.browseValidationResults(visible,
-          uuid, criteria.rawPayloadId(), optional(criteria.validationTarget()), criteria.llmRunId(), optional(criteria.ruleCode()), optional(criteria.severity()), optional(criteria.handlingStatus()), optional(criteria.resultStatus()), ingestionRunId, statuses, search, searchable, page);
-      case "validation_rules" -> repository.browseValidationRules(visible,
-          numericId, criteria.isActive(), optional(criteria.dataDomain()), optional(criteria.severity()), search, searchable, page);
-      case "data_versions" -> repository.browseDataVersions(visible,
-          uuid, optional(criteria.dataDomain()), ingestionRunId, statuses, search, searchable, page);
-      case "market_prices" -> repository.browseMarketPrices(visible,
-          numericId, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.securityId(), criteria.dataSourceId(), optional(criteria.intervalCode()), search, searchable, page);
-      case "financial_statements" -> repository.browseFinancialStatements(visible,
-          uuid, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.isCurrent(), criteria.securityId(), criteria.dataSourceId(), optional(criteria.reportScope()), search, searchable, page);
-      case "financial_statement_items" -> repository.browseFinancialStatementItems(visible,
-          uuid, search, searchable, page);
-      case "financial_periods" -> repository.browseFinancialPeriods(visible,
-          uuid, search, searchable, page);
-      case "financial_metrics" -> repository.browseFinancialMetrics(visible,
-          uuid, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.securityId(), criteria.dataSourceId(), search, searchable, page);
-      case "metric_definitions" -> repository.browseMetricDefinitions(visible,
-          numericId, search, searchable, page);
-      case "market_indices" -> repository.browseMarketIndices(visible,
-          uuid, criteria.isActive(), search, searchable, page);
-      case "index_prices" -> repository.browseIndexPrices(visible,
-          numericId, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.dataSourceId(), optional(criteria.intervalCode()), search, searchable, page);
-      case "security_index_memberships" -> repository.browseSecurityIndexMemberships(visible,
-          uuid, criteria.securityId(), search, searchable, page);
-      case "macro_series" -> repository.browseMacroSeries(visible,
-          uuid, criteria.isActive(), criteria.dataSourceId(), search, searchable, page);
-      case "macro_observations" -> repository.browseMacroObservations(visible,
-          numericId, criteria.rawPayloadId(), criteria.dataVersionId(), search, searchable, page);
-      case "news_articles" -> repository.browseNewsArticles(visible,
-          uuid, criteria.rawPayloadId(), criteria.dataSourceId(), search, searchable, page);
-      case "llm_runs" -> repository.browseLlmRuns(visible,
-          uuid, criteria.securityId(), statuses, search, searchable, page);
-      case "llm_run_attempts" -> repository.browseLlmRunAttempts(visible,
-          id, search, searchable, page);
-      case "llm_validation_rounds" -> repository.browseLlmValidationRounds(visible,
-          id, search, searchable, page);
-      case "llm_results" -> repository.browseLlmResults(visible,
-          uuid, criteria.llmRunId(), criteria.isCurrent(), criteria.securityId(), search, searchable, page);
-      case "llm_prompt_templates" -> repository.browseLlmPromptTemplates(visible,
-          uuid, search, searchable, page);
-      case "security_foreign_observations" -> repository.browseSecurityForeignObservations(visible,
-          uuid, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.isCanonical(), criteria.securityId(), criteria.dataSourceId(), search, searchable, page);
-      case "security_reference_observations" -> repository.browseSecurityReferenceObservations(visible,
-          uuid, criteria.rawPayloadId(), criteria.dataVersionId(), criteria.securityId(), criteria.dataSourceId(), search, searchable, page);
-      case "admin_commands" -> repository.browseAdminCommands(visible,
-          uuid, optional(criteria.action()), criteria.parentCommandId(), statuses, search, searchable, page);
-      default -> throw new IllegalArgumentException("Unsupported dataset");
-    };
+  public Map<String, Object> browseIngestionRuns(int page, int size, String search, UUID id,
+        UUID ingestionJobId, Long dataSourceId, String status) {
+    var q = lookup("ingestion_runs", page, size, search);
+    return rows(repository.browseIngestionRuns(q.visible(), id, ingestionJobId, dataSourceId,
+        statuses(status), q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseRawPayloads(int page, int size, String search, UUID id, UUID securityId,
+        Long dataSourceId, UUID ingestionRunId) {
+    var q = lookup("raw_payloads", page, size, search);
+    return rows(repository.browseRawPayloads(q.visible(), id, securityId, dataSourceId, ingestionRunId,
+        q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseValidationResults(int page, int size, String search, UUID id,
+        UUID rawPayloadId, String validationTarget, UUID llmRunId, String ruleCode, String severity,
+        String handlingStatus, String resultStatus, UUID ingestionRunId, String status) {
+    var q = lookup("validation_results", page, size, search);
+    return rows(repository.browseValidationResults(q.visible(), id, rawPayloadId, exact(validationTarget),
+        llmRunId, exact(ruleCode), exact(severity), exact(handlingStatus), exact(resultStatus),
+        ingestionRunId, statuses(status), q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseValidationRules(int page, int size, String search, Long id,
+        Boolean isActive, String dataDomain, String severity) {
+    var q = lookup("validation_rules", page, size, search);
+    return rows(repository.browseValidationRules(q.visible(), id, isActive, exact(dataDomain),
+        exact(severity), q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseDataVersions(int page, int size, String search, UUID id,
+        String dataDomain, UUID ingestionRunId, String status) {
+    var q = lookup("data_versions", page, size, search);
+    return rows(repository.browseDataVersions(q.visible(), id, exact(dataDomain), ingestionRunId,
+        statuses(status), q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseMarketPrices(int page, int size, String search, Long id,
+        UUID rawPayloadId, UUID dataVersionId, Boolean isCanonical, UUID securityId, Long dataSourceId,
+        String intervalCode) {
+    var q = lookup("market_prices", page, size, search);
+    return rows(repository.browseMarketPrices(q.visible(), id, rawPayloadId, dataVersionId, isCanonical,
+        securityId, dataSourceId, exact(intervalCode), q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseFinancialStatements(int page, int size, String search, UUID id,
+        UUID rawPayloadId, UUID dataVersionId, Boolean isCanonical, Boolean isCurrent, UUID securityId,
+        Long dataSourceId, String reportScope) {
+    var q = lookup("financial_statements", page, size, search);
+    return rows(repository.browseFinancialStatements(q.visible(), id, rawPayloadId, dataVersionId,
+        isCanonical, isCurrent, securityId, dataSourceId, exact(reportScope), q.search(), q.searchable(),
+        q.page()));
+  }
+
+  public Map<String, Object> browseFinancialStatementItems(int page, int size, String search, UUID id) {
+    var q = lookup("financial_statement_items", page, size, search);
+    return rows(repository.browseFinancialStatementItems(q.visible(), id, q.search(), q.searchable(),
+        q.page()));
+  }
+
+  public Map<String, Object> browseFinancialPeriods(int page, int size, String search, UUID id) {
+    var q = lookup("financial_periods", page, size, search);
+    return rows(repository.browseFinancialPeriods(q.visible(), id, q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseFinancialMetrics(int page, int size, String search, UUID id,
+        UUID rawPayloadId, UUID dataVersionId, Boolean isCanonical, UUID securityId, Long dataSourceId) {
+    var q = lookup("financial_metrics", page, size, search);
+    return rows(repository.browseFinancialMetrics(q.visible(), id, rawPayloadId, dataVersionId,
+        isCanonical, securityId, dataSourceId, q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseMetricDefinitions(int page, int size, String search, Long id) {
+    var q = lookup("metric_definitions", page, size, search);
+    return rows(repository.browseMetricDefinitions(q.visible(), id, q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseMarketIndices(int page, int size, String search, UUID id,
+        Boolean isActive) {
+    var q = lookup("market_indices", page, size, search);
+    return rows(repository.browseMarketIndices(q.visible(), id, isActive, q.search(), q.searchable(),
+        q.page()));
+  }
+
+  public Map<String, Object> browseIndexPrices(int page, int size, String search, Long id,
+        UUID rawPayloadId, UUID dataVersionId, Boolean isCanonical, Long dataSourceId, String intervalCode) {
+    var q = lookup("index_prices", page, size, search);
+    return rows(repository.browseIndexPrices(q.visible(), id, rawPayloadId, dataVersionId, isCanonical,
+        dataSourceId, exact(intervalCode), q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseSecurityIndexMemberships(int page, int size, String search, UUID id,
+        UUID securityId) {
+    var q = lookup("security_index_memberships", page, size, search);
+    return rows(repository.browseSecurityIndexMemberships(q.visible(), id, securityId, q.search(),
+        q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseMacroSeries(int page, int size, String search, UUID id,
+        Boolean isActive, Long dataSourceId) {
+    var q = lookup("macro_series", page, size, search);
+    return rows(repository.browseMacroSeries(q.visible(), id, isActive, dataSourceId, q.search(),
+        q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseMacroObservations(int page, int size, String search, Long id,
+        UUID rawPayloadId, UUID dataVersionId) {
+    var q = lookup("macro_observations", page, size, search);
+    return rows(repository.browseMacroObservations(q.visible(), id, rawPayloadId, dataVersionId,
+        q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseNewsArticles(int page, int size, String search, UUID id,
+        UUID rawPayloadId, Long dataSourceId) {
+    var q = lookup("news_articles", page, size, search);
+    return rows(repository.browseNewsArticles(q.visible(), id, rawPayloadId, dataSourceId, q.search(),
+        q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseLlmRuns(int page, int size, String search, UUID id, UUID securityId,
+        String status) {
+    var q = lookup("llm_runs", page, size, search);
+    return rows(repository.browseLlmRuns(q.visible(), id, securityId, statuses(status), q.search(),
+        q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseLlmRunAttempts(int page, int size, String search, String id) {
+    var q = lookup("llm_run_attempts", page, size, search);
+    return rows(repository.browseLlmRunAttempts(q.visible(), exact(id), q.search(), q.searchable(),
+        q.page()));
+  }
+
+  public Map<String, Object> browseLlmValidationRounds(int page, int size, String search, String id) {
+    var q = lookup("llm_validation_rounds", page, size, search);
+    return rows(repository.browseLlmValidationRounds(q.visible(), exact(id), q.search(), q.searchable(),
+        q.page()));
+  }
+
+  public Map<String, Object> browseLlmResults(int page, int size, String search, UUID id, UUID llmRunId,
+        Boolean isCurrent, UUID securityId) {
+    var q = lookup("llm_results", page, size, search);
+    return rows(repository.browseLlmResults(q.visible(), id, llmRunId, isCurrent, securityId, q.search(),
+        q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseLlmPromptTemplates(int page, int size, String search, UUID id) {
+    var q = lookup("llm_prompt_templates", page, size, search);
+    return rows(repository.browseLlmPromptTemplates(q.visible(), id, q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseSecurityForeignObservations(int page, int size, String search, UUID id,
+        UUID rawPayloadId, UUID dataVersionId, Boolean isCanonical, UUID securityId, Long dataSourceId) {
+    var q = lookup("security_foreign_observations", page, size, search);
+    return rows(repository.browseSecurityForeignObservations(q.visible(), id, rawPayloadId, dataVersionId,
+        isCanonical, securityId, dataSourceId, q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseSecurityReferenceObservations(int page, int size, String search,
+        UUID id, UUID rawPayloadId, UUID dataVersionId, UUID securityId, Long dataSourceId) {
+    var q = lookup("security_reference_observations", page, size, search);
+    return rows(repository.browseSecurityReferenceObservations(q.visible(), id, rawPayloadId,
+        dataVersionId, securityId, dataSourceId, q.search(), q.searchable(), q.page()));
+  }
+
+  public Map<String, Object> browseAdminCommands(int page, int size, String search, UUID id, String action,
+        UUID parentCommandId, String status) {
+    var q = lookup("admin_commands", page, size, search);
+    return rows(repository.browseAdminCommands(q.visible(), id, exact(action), parentCommandId,
+        statuses(status), q.search(), q.searchable(), q.page()));
   }
 
   private record StorageQueryOutcome(long versionWrittenCount, List<String> writtenPreviewJson, long existingCount,

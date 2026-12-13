@@ -19,16 +19,6 @@ import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
 public final class AdminConsoleDtos {
     private AdminConsoleDtos() {}
 
-    // Dataset primary keys may be numeric or UUID.
-    public record DatasetFilters(
-            String id, UUID rawPayloadId, UUID dataVersionId, String validationTarget,
-            UUID llmRunId, Boolean isCanonical, Boolean isCurrent, Boolean isActive,
-            String action, UUID ingestionJobId, UUID securityId, Long dataSourceId,
-            UUID parentCommandId, String runId, String requestId, String symbol,
-            UUID sourceRawPayloadId, String reportScope, String revisionStatus, String dataDomain,
-            String ruleCode, String severity, String handlingStatus, String resultStatus,
-            String intervalCode, UUID ingestionRunId) {}
-
     public record RuntimeStatus(String database, Map<String, SchedulerStatus> schedulers, String timezone,
             WorkerStatus adminWorkers) {}
 

@@ -1,3 +1,10 @@
+# 13/12/2026 - Admin record lookup
+
+AdminRecordsController exposes 25 fixed GET routes under /api/admin/records, each with its own typed filters. GET /api/admin/console/datasets returns metadata only (one catalog query). Use ingestion_run_id for raw payloads. The generic dataset route was removed. Deploy Java and the Admin path map together. Existing command and job history APIs are unchanged.
+
+RBAC demo: GET /api/admin/records/market-prices?size=500 returns 401 for guests, 403 for USER and 200 for ADMIN in AdminConsoleHttpTests. The former route returns 404 for ADMIN. No access rules changed.
+Maven verify (same three exclusions as below) passed 290 tests, skipped 135. JaCoCo reports are generated in target/site/jacoco and uploaded by CI. The separate Admin suite passed 21 tests on isolated PostgreSQL. Admin passed 20 Node tests and three browser suites with intercepted responses, not production data.
+
 # 13/12/2026 — Java deployment on main
 
 Deploy Spring Boot runs on a push to main or a manual dispatch. It calls both CI workflows before the self-hosted deploy job. Pull requests only run tests. Deployments are serialized. Compose builds with APP_BUILD_COMMIT and skips replacement if main has advanced. The health check requires UP and the expected buildCommit, then checks login and the protected commands list. No automatic DB migration.
@@ -12,7 +19,7 @@ Offline Maven suite passed 288 tests, skipped 134. Excluded FinancialDataApplica
 
 # 12/12/2026 — Dedicated Admin history endpoints
 
-Admin uses GET /api/admin/console/commands and /runs under the same prefix, plus GET /api/admin/validation/{results,data-versions,rules}/history. Each returns HistoryPage (content, totalElements), with explicit filters and page sizes up to 500. Only DataBrowser uses /api/admin/console/data/{dataset} in the updated FE. Keep the legacy API for existing clients. Command SSE refreshes one matching UUID with size=1 on page zero, without counting. Deploy Java before the new Admin build.
+Admin uses GET /api/admin/console/commands and /runs under the same prefix, plus GET /api/admin/validation/{results,data-versions,rules}/history. Each returns HistoryPage (content, totalElements), with explicit filters and page sizes up to 500. The later Admin record lookup change supersedes the old DataBrowser contract. Command SSE refreshes one matching UUID with size=1 on page zero, without counting. Deploy Java before the new Admin build.
 
 Verified 39 Java tests across LayeringRulesTests, AdminConsoleSafetyTests, AdminConsoleHttpTests and AdminCommandIsolatedIntegrationTests, including 21 on isolated PostgreSQL. FE Admin TypeScript and Vite build passed, 18 unit tests and three Chrome suites passed with intercepted APIs. No live providers, production DB or deployment tested. Production query performance remains unmeasured.
 

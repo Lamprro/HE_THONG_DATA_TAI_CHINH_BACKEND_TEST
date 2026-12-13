@@ -20,7 +20,7 @@ uncommitted Local AI/H1–H4 work is excluded and must be rebased separately.
   Existing unauthenticated integrations to these management routes must add the
   token. CORS preflight remains exempt; bearer requests do not require cookies.
 - `/api/admin/console/runtime`, `/catalog`, `/datasets` and
-  `/data/{dataset}` expose authenticated capabilities, actual database checks,
+  `/api/admin/records/market-prices and other dedicated record routes` expose authenticated capabilities, actual database checks,
   deployed MVC contracts and bounded allowlisted database browsing. Paging uses
   stable order, exact totals, status/run/search filters and decimal strings. Financial rows include symbol, metric code, period and source labels; symbol and metric searches resolve their reference IDs.
   Raw bodies/transport headers are excluded from list responses; nested

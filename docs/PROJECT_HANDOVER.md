@@ -1,3 +1,15 @@
+# 13/12/2026 — Java deployment on main
+
+Deploy Spring Boot runs on a push to main or a manual dispatch. It calls both CI workflows before the self-hosted deploy job. Pull requests only run tests. Deployments are serialized. Compose builds with APP_BUILD_COMMIT and skips replacement if main has advanced. The health check requires UP and the expected buildCommit, then checks login and the protected commands list. No automatic DB migration.
+
+Local Maven verify passed 288 tests, 135 skipped. Excluded FinancialDataApplicationTests, NewsPipelineIntegrationFlowTests and RealDatabaseNewsFlowVerificationTest. Workflow YAML, dependencies and Bash syntax checked locally. Confirm live rollout against the Actions run and /api/health.
+
+# 12/12/2026 — Java DTO contracts
+
+Ingestion and validation requests and responses now use grouped records. ForecastRequest is nested in ForecastDtos. Market and validation controllers map seven entity types to explicit responses across ten routes. Admin history uses projection factories. AdminJson preserves redaction and credential checks remain enabled. The Hibernate constructor projection of IngestionRunResponse uses the nested class binary name. Preserve existing pagination envelopes, command JSON names and user APIs for compatibility.
+
+Offline Maven suite passed 288 tests, skipped 134. Excluded FinancialDataApplicationTests, NewsPipelineIntegrationFlowTests, RealDatabaseNewsFlowVerificationTest and the separately tested MarketBackfillIsolatedJpaIntegrationTests. The focused run passed 58 tests including 21 Admin tests on isolated PostgreSQL. MarketBackfill initially stopped because the isolated DB lacked financial_statements. After recreating table metadata and unique indexes without business records, the separate market test passed with a mock provider, including rollback and DTO projection checks. Counts overlap across runs. No production rollout verified.
+
 # 12/12/2026 — Dedicated Admin history endpoints
 
 Admin uses GET /api/admin/console/commands and /runs under the same prefix, plus GET /api/admin/validation/{results,data-versions,rules}/history. Each returns HistoryPage (content, totalElements), with explicit filters and page sizes up to 500. Only DataBrowser uses /api/admin/console/data/{dataset} in the updated FE. Keep the legacy API for existing clients. Command SSE refreshes one matching UUID with size=1 on page zero, without counting. Deploy Java before the new Admin build.

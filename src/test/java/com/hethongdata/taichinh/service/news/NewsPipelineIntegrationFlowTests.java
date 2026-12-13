@@ -9,8 +9,8 @@ import com.hethongdata.taichinh.application.port.error.ExternalFetchException;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchRequest;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchResponse;
 import com.hethongdata.taichinh.application.port.model.ExternalOperation;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
-import com.hethongdata.taichinh.dto.validation.ValidationExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationExecutionResponse;
 import com.hethongdata.taichinh.entity.NewsArticleCompanyEntity;
 import com.hethongdata.taichinh.entity.NewsArticleEntity;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
@@ -154,10 +154,10 @@ class NewsPipelineIntegrationFlowTests {
 
         // Step 2: Validate the NEWS raw payload through the real validation service
         ValidationExecutionResponse newsValResponse = validationJobService.validate(newsRaw.getId());
-        assertThat(newsValResponse.getStatus()).isEqualTo("ACCEPTED");
-        assertThat(newsValResponse.getDataVersionId()).isNotNull();
+        assertThat(newsValResponse.status()).isEqualTo("ACCEPTED");
+        assertThat(newsValResponse.dataVersionId()).isNotNull();
 
-        DataVersionEntity newsVersion = dataVersionJpaRepository.findById(newsValResponse.getDataVersionId()).orElseThrow();
+        DataVersionEntity newsVersion = dataVersionJpaRepository.findById(newsValResponse.dataVersionId()).orElseThrow();
         assertThat(newsVersion.getDataDomain()).isEqualTo("NEWS");
         assertThat(newsVersion.getStatus()).isEqualTo("ACTIVE");
 
@@ -171,7 +171,7 @@ class NewsPipelineIntegrationFlowTests {
 
         // Step 4: Execute NEWS_DATA_FETCH workflow job
         IngestionExecutionResponse fetchExecResponse = newsWorkflowService.execute(newsDataFetchJob, "MANUAL");
-        assertThat(fetchExecResponse.getStatus()).isEqualTo("SUCCESS");
+        assertThat(fetchExecResponse.status()).isEqualTo("SUCCESS");
 
         // Verify: Source NEWS version is now ACTIVATED
         DataVersionEntity updatedNewsVersion = dataVersionJpaRepository.findById(newsVersion.getId()).orElseThrow();
@@ -179,7 +179,7 @@ class NewsPipelineIntegrationFlowTests {
 
         // Verify: New NEWS_DATA raw payload was saved
         List<RawPayloadEntity> newsDataPayloads = rawPayloadJpaRepository
-                .findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(fetchExecResponse.getRunId(), "NEWS_DATA");
+                .findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(fetchExecResponse.runId(), "NEWS_DATA");
         assertThat(newsDataPayloads).hasSize(1);
         RawPayloadEntity newsDataRaw = newsDataPayloads.getFirst();
         assertThat(newsDataRaw.getSourceUrl()).isEqualTo(testUrl);
@@ -187,16 +187,16 @@ class NewsPipelineIntegrationFlowTests {
 
         // Step 5: Validate the NEWS_DATA raw payload
         ValidationExecutionResponse newsDataValResponse = validationJobService.validate(newsDataRaw.getId());
-        assertThat(newsDataValResponse.getStatus()).isEqualTo("ACCEPTED");
-        assertThat(newsDataValResponse.getDataVersionId()).isNotNull();
+        assertThat(newsDataValResponse.status()).isEqualTo("ACCEPTED");
+        assertThat(newsDataValResponse.dataVersionId()).isNotNull();
 
-        DataVersionEntity newsDataVersion = dataVersionJpaRepository.findById(newsDataValResponse.getDataVersionId()).orElseThrow();
+        DataVersionEntity newsDataVersion = dataVersionJpaRepository.findById(newsDataValResponse.dataVersionId()).orElseThrow();
         assertThat(newsDataVersion.getDataDomain()).isEqualTo("NEWS_DATA");
         assertThat(newsDataVersion.getStatus()).isEqualTo("ACTIVE");
 
         // Step 6: Execute NEWS_ARTICLE_BUILD workflow job
         IngestionExecutionResponse buildExecResponse = newsWorkflowService.execute(newsArticleBuildJob, "MANUAL");
-        assertThat(buildExecResponse.getStatus()).isEqualTo("SUCCESS");
+        assertThat(buildExecResponse.status()).isEqualTo("SUCCESS");
 
         // Verify: NEWS_DATA version is now ACTIVATED
         DataVersionEntity updatedNewsDataVersion = dataVersionJpaRepository.findById(newsDataVersion.getId()).orElseThrow();
@@ -252,7 +252,7 @@ class NewsPipelineIntegrationFlowTests {
 
         assertThat(dupResult.getStatus()).isEqualTo("FAIL");
         assertThat(dupResult.getMessage()).contains("Duplicates payload.data");
-        assertThat(valResponse.getFailed()).isGreaterThan(0);
+        assertThat(valResponse.failed()).isGreaterThan(0);
     }
 
     // =========================================================================
@@ -351,8 +351,8 @@ class NewsPipelineIntegrationFlowTests {
 
         ValidationExecutionResponse valResponse = validationJobService.validate(raw.getId());
 
-        assertThat(valResponse.getStatus()).isEqualTo("REJECTED");
-        assertThat(valResponse.getDataVersionId()).isNull(); // No version created!
+        assertThat(valResponse.status()).isEqualTo("REJECTED");
+        assertThat(valResponse.dataVersionId()).isNull(); // No version created!
 
         List<ValidationResultEntity> results = validationResultJpaRepository.findByRawPayloadIdOrderByCheckedAtAsc(raw.getId());
         ValidationResultEntity structResult = results.stream()
@@ -378,7 +378,7 @@ class NewsPipelineIntegrationFlowTests {
                 .findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(run.getId(), "NEWS").getFirst();
 
         ValidationExecutionResponse valResponse = validationJobService.validate(raw.getId());
-        UUID versionId = valResponse.getDataVersionId();
+        UUID versionId = valResponse.dataVersionId();
         assertThat(versionId).isNotNull();
 
         // Mock upstream failure: Python service returns 502 / timeout
@@ -387,7 +387,7 @@ class NewsPipelineIntegrationFlowTests {
 
         IngestionExecutionResponse fetchResponse = newsWorkflowService.execute(newsDataFetchJob, "MANUAL");
 
-        assertThat(fetchResponse.getStatus()).isEqualTo("RETRY_PENDING");
+        assertThat(fetchResponse.status()).isEqualTo("RETRY_PENDING");
 
         // CRITICAL: The NEWS data version MUST remain ACTIVE for retry
         DataVersionEntity versionAfterFailure = dataVersionJpaRepository.findById(versionId).orElseThrow();

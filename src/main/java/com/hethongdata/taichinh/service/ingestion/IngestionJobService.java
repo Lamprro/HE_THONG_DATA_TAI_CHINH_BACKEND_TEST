@@ -1,10 +1,10 @@
 package com.hethongdata.taichinh.service.ingestion;
 
 import com.hethongdata.taichinh.common.AppParams;
-import com.hethongdata.taichinh.dto.ingestion.CreateIngestionJobRequest;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
-import com.hethongdata.taichinh.dto.ingestion.IngestionJobResponse;
-import com.hethongdata.taichinh.dto.ingestion.UpdateIngestionJobActivationRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.CreateIngestionJobRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionJobResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.UpdateIngestionJobActivationRequest;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
@@ -76,16 +76,16 @@ public class IngestionJobService {
     }
 
     public IngestionJobResponse create(CreateIngestionJobRequest request) {
-        validateCron(request.getCronExpression());
-        String datasetType = AppParams.requiredUpper(request.getDatasetType(), "datasetType");
+        validateCron(request.cronExpression());
+        String datasetType = AppParams.requiredUpper(request.datasetType(), "datasetType");
         validateDatasetType(datasetType);
-        if (request.getParameters() == null || !request.getParameters().isObject()) {
+        if (request.parameters() == null || !request.parameters().isObject()) {
             throw new IllegalArgumentException("parameters must be a JSON object");
         }
         short maxRetries =
-                request.getMaxRetries() == null
+                request.maxRetries() == null
                         ? AppParams.DEFAULT_MAX_RETRIES
-                        : request.getMaxRetries();
+                        : request.maxRetries();
         if (maxRetries != AppParams.DEFAULT_MAX_RETRIES) {
             throw new IllegalArgumentException(
                     "maxRetries must be "
@@ -93,24 +93,24 @@ public class IngestionJobService {
                             + " for this retry policy");
         }
         int timeoutSeconds =
-                request.getTimeoutSeconds() == null
+                request.timeoutSeconds() == null
                         ? AppParams.DEFAULT_INGESTION_TIMEOUT_SECONDS
-                        : request.getTimeoutSeconds();
+                        : request.timeoutSeconds();
         if (maxRetries < 0 || timeoutSeconds <= 0) {
             throw new IllegalArgumentException(
                     "maxRetries must be non-negative and timeoutSeconds must be positive");
         }
         IngestionJobEntity entity =
                 ingestionJobs.create(
-                        AppParams.requiredUpper(request.getDataSourceCode(), "dataSourceCode"),
-                        AppParams.requiredUpper(request.getCode(), "code"),
-                        AppParams.requiredTrimmed(request.getName(), "name"),
+                        AppParams.requiredUpper(request.dataSourceCode(), "dataSourceCode"),
+                        AppParams.requiredUpper(request.code(), "code"),
+                        AppParams.requiredTrimmed(request.name(), "name"),
                         datasetType,
-                        request.getCronExpression(),
-                        request.getParameters(),
+                        request.cronExpression(),
+                        request.parameters(),
                         maxRetries,
                         timeoutSeconds,
-                        request.getActive() == null || request.getActive());
+                        request.active() == null || request.active());
         LOGGER.info(
                 "Created new ingestion job: code={}, dataSource={}, datasetType={}, cron={}",
                 entity.getCode(),
@@ -173,29 +173,29 @@ public class IngestionJobService {
     public IngestionJobResponse update(UUID jobId, CreateIngestionJobRequest request) {
         IngestionJobEntity job = ingestionJobs.findEntityById(jobId)
                 .orElseThrow(() -> new IllegalArgumentException("Ingestion job not found: " + jobId));
-        if (!job.getCode().equals(AppParams.requiredUpper(request.getCode(), "code"))) {
+        if (!job.getCode().equals(AppParams.requiredUpper(request.code(), "code"))) {
             throw new IllegalArgumentException("Job code is immutable; create a new job for a new identity");
         }
-        validateCron(request.getCronExpression());
-        String domain = AppParams.requiredUpper(request.getDatasetType(), "datasetType");
+        validateCron(request.cronExpression());
+        String domain = AppParams.requiredUpper(request.datasetType(), "datasetType");
         validateDatasetType(domain);
-        if (request.getParameters() == null || !request.getParameters().isObject())
+        if (request.parameters() == null || !request.parameters().isObject())
             throw new IllegalArgumentException("parameters must be a JSON object");
-        if (request.getMaxRetries() != null && request.getMaxRetries() != AppParams.DEFAULT_MAX_RETRIES)
+        if (request.maxRetries() != null && request.maxRetries() != AppParams.DEFAULT_MAX_RETRIES)
             throw new IllegalArgumentException("maxRetries must be 10");
-        int timeout = request.getTimeoutSeconds() == null ? job.getTimeoutSeconds() : request.getTimeoutSeconds();
+        int timeout = request.timeoutSeconds() == null ? job.getTimeoutSeconds() : request.timeoutSeconds();
         if (timeout < 1) throw new IllegalArgumentException("timeoutSeconds must be positive");
         return IngestionJobResponse.from(ingestionJobs.upsert(
-                AppParams.requiredUpper(request.getDataSourceCode(), "dataSourceCode"), job.getCode(),
-                AppParams.requiredTrimmed(request.getName(), "name"), domain, request.getCronExpression(),
-                request.getParameters(), AppParams.DEFAULT_MAX_RETRIES, timeout,
-                request.getActive() == null ? job.isActive() : request.getActive()));
+                AppParams.requiredUpper(request.dataSourceCode(), "dataSourceCode"), job.getCode(),
+                AppParams.requiredTrimmed(request.name(), "name"), domain, request.cronExpression(),
+                request.parameters(), AppParams.DEFAULT_MAX_RETRIES, timeout,
+                request.active() == null ? job.isActive() : request.active()));
     }
 
     public IngestionJobResponse setActive(UUID jobId, UpdateIngestionJobActivationRequest request) {
-        IngestionJobEntity job = ingestionJobs.setActive(jobId, request.getActive());
-        LOGGER.info("Updated ingestion job activation: id={}, code={}, active={}", jobId, job.getCode(), request.getActive());
-        if (request.getActive()) {
+        IngestionJobEntity job = ingestionJobs.setActive(jobId, request.active());
+        LOGGER.info("Updated ingestion job activation: id={}, code={}, active={}", jobId, job.getCode(), request.active());
+        if (request.active()) {
             retryBudgetService.resetAfterSuccess(job);
         }
         return IngestionJobResponse.from(job);

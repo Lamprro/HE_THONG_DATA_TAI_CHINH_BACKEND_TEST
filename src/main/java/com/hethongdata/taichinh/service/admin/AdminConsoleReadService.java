@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service.admin;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.hethongdata.taichinh.dto.admin.AdminJson;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.*;
@@ -62,26 +62,21 @@ public class AdminConsoleReadService {
   }
   /** Whole-database counts for the overview; never a sample of recent rows. */
   public Summary summary() {
-    var jobs = repository.jobCounts().stream().map(row -> new JobCount((Boolean) row[0], count(row[1]))).toList();
+    var jobs = repository.jobCounts().stream().map(JobCount::from).toList();
     var versions = repository.versionCounts().stream()
-        .map(row -> new VersionCount((String) row[0], (String) row[1], count(row[2]))).toList();
+        .map(VersionCount::from).toList();
     var validation = repository.validationCounts().stream()
-        .map(row -> new ValidationCount((String) row[0], (String) row[1], count(row[2]))).toList();
+        .map(ValidationCount::from).toList();
     return new Summary(jobs, statusCounts(repository.commandCounts()), statusCounts(repository.runCounts()), versions, validation);
   }
 
-  private long count(Object value) {
-    return ((Number) value).longValue();
-  }
-
   private List<StatusCount> statusCounts(List<Object[]> rows) {
-    return rows.stream().map(row -> new StatusCount((String) row[0], count(row[1]))).toList();
+    return rows.stream().map(StatusCount::from).toList();
   }
 
   public List<NewsCandidate> articleTitles(List<UUID> ids) {
     if (ids.isEmpty()) return List.of();
-    return repository.articleTitles(ids).stream().map(row -> new NewsCandidate((UUID) row[0], (String) row[1],
-        row[2] == null ? null : java.time.Instant.EPOCH.plus(count(row[2]), java.time.temporal.ChronoUnit.MICROS)))
+    return repository.articleTitles(ids).stream().map(NewsCandidate::from)
         .sorted(Comparator.comparingInt(row -> ids.indexOf(row.articleId()))).toList();
   }
 
@@ -90,7 +85,7 @@ public class AdminConsoleReadService {
     if (result.getResolutionNote() == null) return List.of();
     String principal = result.getResolvedByUserId() == null ? null : accounts.findByUserId(result.getResolvedByUserId())
         .map(account -> account.getUsername()).orElse(null);
-    return List.of(new IssueReview(id, "ISSUE_REVIEWED", result.getResolutionNote(), principal, result.getResolvedAt()));
+    return List.of(IssueReview.from(result, principal));
   }
 
   @Transactional
@@ -98,13 +93,18 @@ public class AdminConsoleReadService {
     if (note == null || note.isBlank() || note.length() > 2000) {
       throw new IllegalArgumentException("A reason (1..2000) is required");
     }
+    UUID userId = requireAdminUserId(username);
+    var result = validation.findForReview(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    result.recordReview(userId, note);
+    return new ReviewReceipt(id, id, false);
+  }
+
+  public UUID requireAdminUserId(String username) {
     var account = accounts.findTop2ByUsername(username);
     if (account.size() != 1 || account.getFirst().getUserId() == null) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin account has no unique user profile");
     }
-    var result = validation.findForReview(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-    result.recordReview(account.getFirst().getUserId(), note);
-    return new ReviewReceipt(id, id, false);
+    return account.getFirst().getUserId();
   }
 
   public boolean databaseUp() {
@@ -130,7 +130,7 @@ public class AdminConsoleReadService {
     var cols = columns(table);
     if (cols.isEmpty()) throw new IllegalArgumentException("Dataset is not installed on this deployment");
     var omitted=omitted(table);
-    List<String> visible = cols.stream().filter(c -> !omitted.contains(c) && !sensitive(c)).toList();
+    List<String> visible = cols.stream().filter(c -> !omitted.contains(c) && !AdminJson.sensitive(c)).toList();
     var searchable = repository.searchableColumns(table, visible);
 
     if (search != null && !search.isBlank() && search.length()>100) {
@@ -286,7 +286,7 @@ public class AdminConsoleReadService {
       case "financial_metrics" -> List.of("id", "as_of_date", "value", "is_canonical", "quality_status", "data_version_id");
       default -> cols.stream().filter(c -> !List.of("raw_text", "payload", "body").contains(c)).limit(8).toList();
     };
-    var fields = picks.stream().filter(cols::contains).filter(c -> !sensitive(c)).toList();
+    var fields = picks.stream().filter(cols::contains).filter(c -> !AdminJson.sensitive(c)).toList();
     var preview = PageRequest.of(0, 15);
     Page<String> written = Page.empty();
     if ("news_articles".equals(table) ? !rawIds.isEmpty() : version != null && cols.contains("data_version_id")) {
@@ -471,45 +471,14 @@ public class AdminConsoleReadService {
   }
 
   public JsonNode decode(String value) {
-    try { return safe(json.readTree(value)); }
+    try { return AdminJson.safe(json.readTree(value)); }
     catch (Exception e) { throw new IllegalStateException("Invalid stored JSON"); }
   }
-  public static boolean sensitive(String key) {
-    return key.toLowerCase(Locale.ROOT).matches(".*(token|secret|password|authorization|cookie|credential|api.?key|private.?key).*" );
-  }
-  static JsonNode safe(ObjectMapper json, String text) {
-    if (text == null) return null;
-    try { return safe(json.readTree(text)); }
-    catch (JsonProcessingException e) { return TextNode.valueOf("Invalid stored JSON"); }
-  }
-
-  public static JsonNode safe(JsonNode value) {
-    if (value.isObject()) {
-      ObjectNode out = JsonNodeFactory.instance.objectNode();
-      value.fields().forEachRemaining(e -> out.set(e.getKey(), sensitive(e.getKey())
-          ? TextNode.valueOf("[redacted]") : safe(e.getValue()))); return out;
-    }
-    if (value.isArray()) { var out=JsonNodeFactory.instance.arrayNode(); value.forEach(v -> out.add(safe(v))); return out; }
-    if (value.isNumber()) return TextNode.valueOf(value.asText());
-    if (value.isTextual()) return TextNode.valueOf(value.asText()
-        .replaceAll("(?i)Bearer\\s+[^\\s\"']+", "Bearer [redacted]")
-        .replaceAll("(?i)((?:token|api_key|apiKey|password|secret)=)[^&\\s]+", "$1[redacted]"));
-    return value;
-  }
-
-  public static String cleanText(String value) {
-    return value == null ? null : safe(TextNode.valueOf(value)).asText();
-  }
-
   public HistoryPage<RunSummary> runHistory(
           int page, int size, UUID ingestionJobId, String status, String search) {
       var pageable = HistoryPage.request(page, size, search);
       var records = repository.findRunHistory(
               ingestionJobId, status.trim(), search.trim(), pageable);
-      return HistoryPage.from(records.map(row -> new RunSummary(
-              row.getId(), row.getIngestionJobId(), row.getDataSourceId(),
-              row.getSourceCode(), row.getStatus(), row.getStartedAt(),
-              row.getFetchedCount(), row.getInsertedCount(), row.getUpdatedCount(),
-              row.getSkippedCount(), row.getErrorCount(), row.getSymbol())));
+      return HistoryPage.from(records.map(RunSummary::from));
   }
 }

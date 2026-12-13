@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.admin;
 
 import com.fasterxml.jackson.databind.*;
-import com.hethongdata.taichinh.dto.forecast.ForecastRequest;
+import com.hethongdata.taichinh.dto.forecast.ForecastDtos.ForecastRequest;
 import com.hethongdata.taichinh.dto.news.NewsRecoveryDtos.*;
 import com.hethongdata.taichinh.service.financial.HistoricalFinancialMetricService;
 import com.hethongdata.taichinh.service.forecast.*;

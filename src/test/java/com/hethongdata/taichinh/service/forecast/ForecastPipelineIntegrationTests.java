@@ -1,12 +1,13 @@
 package com.hethongdata.taichinh.service.forecast;
 
+import com.hethongdata.taichinh.dto.forecast.ForecastDtos;
+import com.hethongdata.taichinh.dto.forecast.ForecastDtos.ForecastRequest;
 import com.hethongdata.taichinh.support.TestJwt;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.hethongdata.taichinh.dto.forecast.*;
 import com.hethongdata.taichinh.service.llm.*;
 import java.nio.file.*;
 import java.sql.*;
@@ -468,13 +469,13 @@ class ForecastPipelineIntegrationTests {
           {"provider":"cafef","dataset":"news","count":1,"data":[{"symbol":"FPT",
           "url":"https://cafef.vn/isolated-metadata-flow.chn","title":"FPT link","publishedAt":"01/10/2026 09:00"}]}
           """));
-      assertThat(rawValidation.validate(sourceRaw.getId()).getDataVersionId()).isNotNull();
+      assertThat(rawValidation.validate(sourceRaw.getId()).dataVersionId()).isNotNull();
       when(external.fetch(any())).thenThrow(new com.hethongdata.taichinh.application.port.error.ExternalFetchException(
           com.hethongdata.taichinh.application.port.error.ExternalErrorCategory.TRANSPORT,null,"Isolated endpoint failure"));
-      assertThat(news.execute(fetchJob,"MANUAL").getStatus()).isEqualTo("RETRY_PENDING");
+      assertThat(news.execute(fetchJob,"MANUAL").status()).isEqualTo("RETRY_PENDING");
       entityManager.flush();
       UUID fetched=db.queryForObject("SELECT id FROM raw_payloads WHERE entity_type='NEWS_DATA' AND payload->>'requested_url'='https://cafef.vn/isolated-metadata-flow.chn' ORDER BY fetched_at DESC LIMIT 1",UUID.class);
-      assertThat(rawValidation.validate(fetched).getDataVersionId()).isNotNull();
+      assertThat(rawValidation.validate(fetched).dataVersionId()).isNotNull();
       news.execute(buildJob,"MANUAL");
       entityManager.flush();
       UUID article=db.queryForObject("SELECT id FROM news_articles WHERE canonical_url='https://cafef.vn/isolated-metadata-flow.chn'",UUID.class);
@@ -537,8 +538,8 @@ class ForecastPipelineIntegrationTests {
            "unit_scale":[{"field":"unit","value":"triệu đồng","normalized":1000000}],
            "published_at":[{"field":"publishedAt","value":"2026-07-28T09:00:00+07:00","normalized":"2026-07-28T09:00:00+07:00"}]}}}
           """));
-      assertThat(rawValidation.validate(raw.getId()).getDataVersionId()).isNotNull();
-      assertThat(financialBuild.execute(job,"MANUAL").getStatus()).isEqualTo("SUCCESS");
+      assertThat(rawValidation.validate(raw.getId()).dataVersionId()).isNotNull();
+      assertThat(financialBuild.execute(job,"MANUAL").status()).isEqualTo("SUCCESS");
       var row=db.queryForMap("SELECT s.report_scope,s.period_basis,s.currency,s.unit_scale,s.published_at,s.metadata_provenance::text,i.value FROM financial_statements s JOIN financial_statement_items i ON i.financial_statement_id=s.id WHERE s.raw_payload_id=?",raw.getId());
       assertThat(row.get("report_scope")).isEqualTo("CONSOLIDATED");
       assertThat(row.get("period_basis")).isEqualTo("POINT_IN_TIME");
@@ -598,13 +599,13 @@ class ForecastPipelineIntegrationTests {
       var fetchJob=jobRepo.save(com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity.create(
           source,"ISOLATED_FPT_FINANCIAL_FETCH","Real FPT metadata fetch","FINANCIAL_STATEMENT",null,parameters,(short)10,60,false));
       var fetched=ingestion.ingestJob(fetchJob,"MANUAL");
-      assertThat(fetched.getStatus()).isEqualTo("SUCCESS");
-      var raw=rawRepo.findById(fetched.getRawPayloadId()).orElseThrow();
+      assertThat(fetched.status()).isEqualTo("SUCCESS");
+      var raw=rawRepo.findById(fetched.rawPayloadId()).orElseThrow();
       var payload=raw.getPayload();
       assertThat(raw.getSourceUrl()).startsWith(pythonProperties.getBaseUrl().toString());
       assertThat(payload.path("financial_metadata").path("schema_version").asText()).isEqualTo("financial.metadata.v1");
-      assertThat(rawValidation.validate(raw.getId()).getDataVersionId()).isNotNull();
-      assertThat(financialBuild.execute(job,"MANUAL").getStatus()).isEqualTo("SUCCESS");
+      assertThat(rawValidation.validate(raw.getId()).dataVersionId()).isNotNull();
+      assertThat(financialBuild.execute(job,"MANUAL").status()).isEqualTo("SUCCESS");
       var row=db.queryForMap("""
           SELECT p.end_date,s.period_basis,s.published_at,s.forecast_availability_source,
               s.forecast_available_at=coalesce(s.published_at, CASE

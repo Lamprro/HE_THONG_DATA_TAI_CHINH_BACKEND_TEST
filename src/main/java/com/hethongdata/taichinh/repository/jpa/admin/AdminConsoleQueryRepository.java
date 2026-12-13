@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.repository.jpa.admin;
 
-import java.time.Instant;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.RunRow;
 import com.hethongdata.taichinh.entity.admin.AdminCommandEntity;
 import java.util.*;
 import org.springframework.data.domain.Page;
@@ -887,20 +887,6 @@ public interface AdminConsoleQueryRepository extends JpaRepository<AdminCommandE
       @Param("statuses") String statuses,
       @Param("search") String search, @Param("searchable") List<String> searchable, Pageable page);
 
-    interface RunRow {
-        UUID getId();
-        UUID getIngestionJobId();
-        Long getDataSourceId();
-        String getSourceCode();
-        String getStatus();
-        Instant getStartedAt();
-        Integer getFetchedCount();
-        Integer getInsertedCount();
-        Integer getUpdatedCount();
-        Long getSkippedCount();
-        Integer getErrorCount();
-        String getSymbol();
-    }
 
     String RUN_HISTORY_FILTER = """
             where (cast(:ingestionJobId as uuid) is null or t.ingestion_job_id = :ingestionJobId) and

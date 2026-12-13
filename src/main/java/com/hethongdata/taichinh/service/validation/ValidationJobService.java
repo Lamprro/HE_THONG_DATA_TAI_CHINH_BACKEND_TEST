@@ -1,10 +1,10 @@
 package com.hethongdata.taichinh.service.validation;
 
-import com.hethongdata.taichinh.service.admin.AdminConsoleReadService;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationResultResponse;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.ResultSummary;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.hethongdata.taichinh.dto.validation.ValidationExecutionResponse;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
@@ -316,12 +316,13 @@ public class ValidationJobService {
         var records = results.findResultHistory(
                 runId, rawPayloadId, status.trim(), validationTarget.trim(), severity.trim(),
                 handlingStatus.trim(), search.trim(), pageable);
-        return HistoryPage.from(records.map(row -> new ResultSummary(
-                row.getId(), row.getValidationRuleId(), row.getIngestionRunId(),
-                row.getStatus(), row.getRuleCode(), row.getSeverity(),
-                row.getHandlingStatus(), AdminConsoleReadService.cleanText(row.getObservedValue()), AdminConsoleReadService.cleanText(row.getExpectedValue()),
-                AdminConsoleReadService.cleanText(row.getMessage()), row.getCheckedAt(), row.getRawPayloadId(),
-                row.getResolvedByUserId(), row.getResolvedAt(), AdminConsoleReadService.cleanText(row.getResolutionNote()),
-                row.getValidationTarget(), row.getSymbol())));
+        return HistoryPage.from(records.map(ResultSummary::from));
+    }
+
+    public List<ValidationResultResponse> latestResults(int limit, boolean openOnly) {
+        var page = PageRequest.of(0, Math.clamp(limit, 1, 100));
+        var rows = openOnly ? results.findByStatusAndHandlingStatusOrderByCheckedAtDesc("FAIL", "OPEN", page)
+                : results.findAllByOrderByCheckedAtDesc(page);
+        return rows.stream().map(ValidationResultResponse::from).toList();
     }
 }

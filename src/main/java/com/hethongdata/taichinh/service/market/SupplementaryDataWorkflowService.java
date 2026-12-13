@@ -1,5 +1,5 @@
 package com.hethongdata.taichinh.service.market;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;

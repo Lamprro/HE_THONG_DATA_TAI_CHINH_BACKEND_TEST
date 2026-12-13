@@ -31,7 +31,7 @@ class MarketPriceWorkflowServiceTests {
         when(raws.findByIngestionRunIdOrderByFetchedAtDesc(version.getIngestionRunId())).thenReturn(List.of(raw));
         when(runs.startInternalBatch(null,job,"MANUAL",MarketPriceWorkflowService.WORKFLOW)).thenReturn(run);
         var service=new MarketPriceWorkflowService(versions,raws,runs,writes,lifecycle);
-        assertThat(service.executeVersion(job,version.getId(),"MANUAL").getRunId()).isEqualTo(run.getId());
+        assertThat(service.executeVersion(job,version.getId(),"MANUAL").runId()).isEqualTo(run.getId());
         verify(writes).build(version.getId(),run);
         verify(versions,never()).findByDataDomainAndStatusOrderByCreatedAtAsc(anyString(),anyString());
         version.markActivated();
@@ -74,7 +74,7 @@ class MarketPriceWorkflowServiceTests {
 
         verify(lifecycle).rejectBuildFailure(first.getId(), MarketPriceWorkflowService.WORKFLOW, failure);
         verify(writes).build(second.getId(), secondRun);
-        assertThat(result.getStatus()).isEqualTo("COMPLETED_WITH_REJECTIONS");
+        assertThat(result.status()).isEqualTo("COMPLETED_WITH_REJECTIONS");
     }
 
     private DataVersionEntity version() {

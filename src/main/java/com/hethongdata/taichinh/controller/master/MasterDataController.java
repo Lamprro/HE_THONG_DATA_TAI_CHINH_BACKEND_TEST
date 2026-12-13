@@ -1,5 +1,7 @@
 package com.hethongdata.taichinh.controller.master;
 
+import com.hethongdata.taichinh.dto.master.MasterDataDtos.ReconciliationResponse;
+import com.hethongdata.taichinh.dto.master.MasterDataDtos.JobProvisionResponse;
 import com.hethongdata.taichinh.dto.master.MasterDataDtos.CompanyAliasRequest;
 import com.hethongdata.taichinh.dto.master.MasterDataDtos.CompanyAliasResponse;
 import com.hethongdata.taichinh.dto.master.MasterDataDtos.CompanyRequest;
@@ -103,7 +105,4 @@ public class MasterDataController {
                 .body(new ReconciliationResponse(masterDataService.reconcileActiveSecurities()));
     }
 
-    public record JobProvisionResponse(UUID securityId, int affectedJobCount) {}
-
-    public record ReconciliationResponse(int provisionedJobCount) {}
 }

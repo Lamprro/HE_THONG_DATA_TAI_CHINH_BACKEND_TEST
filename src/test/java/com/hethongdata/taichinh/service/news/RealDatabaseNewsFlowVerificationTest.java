@@ -7,8 +7,8 @@ import com.hethongdata.taichinh.application.port.ExternalFinancialDataPort;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchRequest;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchResponse;
 import com.hethongdata.taichinh.application.port.model.ExternalOperation;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
-import com.hethongdata.taichinh.dto.validation.ValidationExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationExecutionResponse;
 import com.hethongdata.taichinh.entity.NewsArticleCompanyEntity;
 import com.hethongdata.taichinh.entity.NewsArticleEntity;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
@@ -17,7 +17,6 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
 import com.hethongdata.taichinh.service.ingestion.DataSourcePersistenceService;
-import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
 import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionJobJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.ingestion.IngestionRunJpaRepository;
@@ -156,18 +155,18 @@ class RealDatabaseNewsFlowVerificationTest {
         // STEP 2: Real Validation for NEWS in PostgreSQL
         // ---------------------------------------------------------------------
         ValidationExecutionResponse newsValResponse = validationJobService.validate(newsRaw.getId());
-        assertThat(newsValResponse.getStatus()).isEqualTo("ACCEPTED");
-        UUID newsVersionId = newsValResponse.getDataVersionId();
+        assertThat(newsValResponse.status()).isEqualTo("ACCEPTED");
+        UUID newsVersionId = newsValResponse.dataVersionId();
         assertThat(newsVersionId).isNotNull();
 
         // ---------------------------------------------------------------------
         // STEP 3: Execute real NEWS_DATA_FETCH -> writes NEWS_DATA raw payload
         // ---------------------------------------------------------------------
         IngestionExecutionResponse fetchResponse = newsWorkflowService.execute(newsDataFetchJob, "MANUAL");
-        assertThat(fetchResponse.getStatus()).isEqualTo("SUCCESS");
+        assertThat(fetchResponse.status()).isEqualTo("SUCCESS");
 
         List<RawPayloadEntity> newsDataPayloads = rawPayloadJpaRepository
-                .findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(fetchResponse.getRunId(), "NEWS_DATA");
+                .findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(fetchResponse.runId(), "NEWS_DATA");
         assertThat(newsDataPayloads).isNotEmpty();
         RawPayloadEntity newsDataRaw = newsDataPayloads.getFirst();
 
@@ -175,15 +174,15 @@ class RealDatabaseNewsFlowVerificationTest {
         // STEP 4: Real Validation for NEWS_DATA in PostgreSQL
         // ---------------------------------------------------------------------
         ValidationExecutionResponse newsDataValResponse = validationJobService.validate(newsDataRaw.getId());
-        assertThat(newsDataValResponse.getStatus()).isEqualTo("ACCEPTED");
-        UUID newsDataVersionId = newsDataValResponse.getDataVersionId();
+        assertThat(newsDataValResponse.status()).isEqualTo("ACCEPTED");
+        UUID newsDataVersionId = newsDataValResponse.dataVersionId();
         assertThat(newsDataVersionId).isNotNull();
 
         // ---------------------------------------------------------------------
         // STEP 5: Execute real NEWS_ARTICLE_BUILD -> writes news_articles & news_article_companies
         // ---------------------------------------------------------------------
         IngestionExecutionResponse buildResponse = newsWorkflowService.execute(newsArticleBuildJob, "MANUAL");
-        assertThat(buildResponse.getStatus()).isEqualTo("SUCCESS");
+        assertThat(buildResponse.status()).isEqualTo("SUCCESS");
 
         // Verify the article actually exists in PostgreSQL news_articles
         String urlHash = checksumService.sha256(testUrl);

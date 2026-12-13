@@ -5,7 +5,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.application.port.ExternalFinancialDataPort;
 import com.hethongdata.taichinh.application.port.model.*;
-import com.hethongdata.taichinh.dto.ingestion.ManualIngestionRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.ManualIngestionRequest;
 import com.hethongdata.taichinh.dto.master.MasterDataDtos.*;
 import com.hethongdata.taichinh.service.ingestion.*;
 import com.hethongdata.taichinh.service.ingestion.IngestionService;
@@ -98,20 +98,19 @@ class MarketBackfillIsolatedJpaIntegrationTests {
             URI uri=URI.create("https://isolated.invalid/provider/"+source);
             when(provider.resolveUri(any())).thenReturn(uri);
             when(provider.fetch(any())).thenReturn(new ExternalFetchResponse(ExternalOperation.OHLCV,source,uri,200,"application/json",Map.of(),body.toString(),fetched));
-            var request=new ManualIngestionRequest();request.setOperation(ExternalOperation.OHLCV);request.setProvider(source);
-            request.setSymbol("FPT");request.setDataSourceCode(source.toUpperCase(Locale.ROOT));
-            var raw=ingestion.ingest(request);var accepted=validation.validate(raw.getRawPayloadId());
-            assertThat(accepted.getStatus()).isEqualTo("ACCEPTED");
+            var request = new ManualIngestionRequest(ExternalOperation.OHLCV, source, source.toUpperCase(Locale.ROOT), "FPT", null, null, null, null);
+            var raw=ingestion.ingest(request);var accepted=validation.validate(raw.rawPayloadId());
+            assertThat(accepted.status()).isEqualTo("ACCEPTED");
             if (batch == 0) {
                 // Fail the last row after earlier rows have reached the DB: all must roll back.
                 db.execute("ALTER TABLE market_prices ADD CONSTRAINT fixture_reject_last CHECK (price_timestamp < TIMESTAMPTZ '2016-04-09 00:00:00+07')");
-                assertThat(workflow.execute(job,"MANUAL").getStatus()).isEqualTo("COMPLETED_WITH_REJECTIONS");
+                assertThat(workflow.execute(job,"MANUAL").status()).isEqualTo("COMPLETED_WITH_REJECTIONS");
                 assertThat(db.queryForObject("SELECT count(*) FROM market_prices", Integer.class)).isZero();
                 assertThat(db.queryForObject("SELECT count(*) FROM data_versions WHERE status='ACTIVATED'", Integer.class)).isZero();
                 db.execute("ALTER TABLE market_prices DROP CONSTRAINT fixture_reject_last");
                 db.update("UPDATE data_versions SET status='ACTIVE' WHERE status='REJECTED'");
             }
-            assertThat(workflow.execute(job,"MANUAL").getStatus()).isEqualTo("SUCCESS");
+            assertThat(workflow.execute(job,"MANUAL").status()).isEqualTo("SUCCESS");
         }
         assertThat(db.queryForObject("SELECT count(*) FROM market_prices WHERE security_id=?",Integer.class,securityId)).isEqualTo(200);
         assertThat(db.queryForObject("SELECT count(*) FROM market_prices WHERE security_id=? AND is_canonical AND close_price=110",Integer.class,securityId)).isEqualTo(100);
@@ -131,11 +130,10 @@ class MarketBackfillIsolatedJpaIntegrationTests {
             URI uri=URI.create("https://isolated.invalid/foreign/"+i);
             when(provider.resolveUri(any())).thenReturn(uri);
             when(provider.fetch(any())).thenReturn(new ExternalFetchResponse(ExternalOperation.FOREIGN_TRADES,"cafef",uri,200,"application/json",Map.of(),body.toString(),fetched));
-            var request=new ManualIngestionRequest();request.setOperation(ExternalOperation.FOREIGN_TRADES);request.setProvider("cafef");
-            request.setSymbol("FPT");request.setDataSourceCode("CAFEF");
-            var accepted=validation.validate(ingestion.ingest(request).getRawPayloadId());
-            assertThat(accepted.getStatus()).isEqualTo("ACCEPTED");
-            assertThat(supplementary.execute(foreignJob,"MANUAL").getStatus()).isEqualTo("SUCCESS");
+            var request = new ManualIngestionRequest(ExternalOperation.FOREIGN_TRADES, "cafef", "CAFEF", "FPT", null, null, null, null);
+            var accepted=validation.validate(ingestion.ingest(request).rawPayloadId());
+            assertThat(accepted.status()).isEqualTo("ACCEPTED");
+            assertThat(supplementary.execute(foreignJob,"MANUAL").status()).isEqualTo("SUCCESS");
         }
         assertThat(db.queryForObject("SELECT buy_volume FROM security_foreign_observations WHERE is_canonical",java.math.BigDecimal.class)).isEqualByComparingTo("100");
         assertThat(db.queryForObject("SELECT count(*) FROM market_prices WHERE foreign_buy_volume=100 AND foreign_sell_volume=20 AND foreign_raw_payload_id IS NOT NULL",Integer.class)).isEqualTo(2);
@@ -149,18 +147,18 @@ class MarketBackfillIsolatedJpaIntegrationTests {
 """);
         when(provider.resolveUri(any())).thenReturn(priceUri);
         when(provider.fetch(any())).thenReturn(new ExternalFetchResponse(ExternalOperation.OHLCV,"vndirect",priceUri,200,"application/json",Map.of(),priceBody.toString(),Instant.parse("2026-10-17T00:00:00Z")));
-        var priceRequest=new ManualIngestionRequest();priceRequest.setOperation(ExternalOperation.OHLCV);priceRequest.setProvider("vndirect");priceRequest.setDataSourceCode("VNDIRECT");priceRequest.setSymbol("FPT");
-        assertThat(validation.validate(ingestion.ingest(priceRequest).getRawPayloadId()).getStatus()).isEqualTo("ACCEPTED");
-        assertThat(workflow.execute(job,"MANUAL").getStatus()).isEqualTo("SUCCESS");
+        var priceRequest = new ManualIngestionRequest(ExternalOperation.OHLCV, "vndirect", "VNDIRECT", "FPT", null, null, null, null);
+        assertThat(validation.validate(ingestion.ingest(priceRequest).rawPayloadId()).status()).isEqualTo("ACCEPTED");
+        assertThat(workflow.execute(job,"MANUAL").status()).isEqualTo("SUCCESS");
         assertThat(db.queryForObject("SELECT count(*) FROM market_prices WHERE foreign_buy_volume=100 AND foreign_sell_volume=20 AND foreign_raw_payload_id IS NOT NULL",Integer.class)).isEqualTo(2);
         // The lightweight JPA list must preserve all DTO fields for both manual and workflow runs.
         var summaries = runs.findLatestSummaries(100);
         assertThat(summaries).isNotEmpty();
-        assertThat(summaries).anyMatch(row -> row.getIngestionJobId() == null);
-        assertThat(summaries).anyMatch(row -> row.getIngestionJobId() != null);
+        assertThat(summaries).anyMatch(row -> row.ingestionJobId() == null);
+        assertThat(summaries).anyMatch(row -> row.ingestionJobId() != null);
         for (var summary : summaries) {
-            assertThat(summary).isEqualTo(com.hethongdata.taichinh.dto.ingestion.IngestionRunResponse.from(
-                    runs.findById(summary.getId()).orElseThrow()));
+            assertThat(summary).isEqualTo(com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionRunResponse.from(
+                    runs.findById(summary.id()).orElseThrow()));
         }
         assertThat(runs.findLatestSummaries(1)).hasSize(1);
     }

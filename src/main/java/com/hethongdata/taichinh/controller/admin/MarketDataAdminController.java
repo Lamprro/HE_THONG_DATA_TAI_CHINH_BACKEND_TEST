@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.controller.admin;
 
-import com.hethongdata.taichinh.entity.*;
+import com.hethongdata.taichinh.dto.market.MarketDataDtos.*;
 import com.hethongdata.taichinh.service.market.*;
 import com.hethongdata.taichinh.service.macro.MacroCoverageService;
 import com.hethongdata.taichinh.service.macro.MacroJobCatalogService;
@@ -27,10 +27,10 @@ public class MarketDataAdminController {
     }
 
     @GetMapping("/market-prices/{symbol}")
-    public Page<MarketPriceEntity> canonicalPrices(@PathVariable String symbol,
+    public Page<MarketPriceResponse> canonicalPrices(@PathVariable String symbol,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size,
             @RequestParam(required = false) String interval) {
-        return reads.securityPrices(symbol, safePage(page), safeSize(size), interval);
+        return reads.securityPrices(symbol, safePage(page), safeSize(size), interval).map(MarketPriceResponse::from);
     }
 
     @PostMapping("/market-indices/catalog/seed")
@@ -39,21 +39,21 @@ public class MarketDataAdminController {
     }
 
     @GetMapping("/market-indices")
-    public Page<MarketIndexEntity> indices(@RequestParam(defaultValue = "0") int page,
+    public Page<MarketIndexResponse> indices(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return reads.indices(safePage(page), safeSize(size));
+        return reads.indices(safePage(page), safeSize(size)).map(MarketIndexResponse::from);
     }
 
     @GetMapping("/market-indices/{code}/prices")
-    public Page<IndexPriceEntity> canonicalPrices(@PathVariable String code,
+    public Page<IndexPriceResponse> canonicalPrices(@PathVariable String code,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
-        return reads.indexPrices(code, safePage(page), safeSize(size));
+        return reads.indexPrices(code, safePage(page), safeSize(size)).map(IndexPriceResponse::from);
     }
 
     @GetMapping("/market-indices/{code}/memberships")
-    public Page<SecurityIndexMembershipEntity> memberships(@PathVariable String code,
+    public Page<SecurityIndexMembershipResponse> memberships(@PathVariable String code,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
-        return reads.memberships(code, safePage(page), safeSize(size));
+        return reads.memberships(code, safePage(page), safeSize(size)).map(SecurityIndexMembershipResponse::from);
     }
 
     @PostMapping("/macro/jobs/seed")

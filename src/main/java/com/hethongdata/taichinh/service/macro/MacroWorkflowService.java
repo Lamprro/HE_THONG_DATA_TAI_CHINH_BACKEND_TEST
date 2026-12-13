@@ -1,6 +1,6 @@
 package com.hethongdata.taichinh.service.macro;
 
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.service.ingestion.IngestionService;
@@ -42,39 +42,39 @@ public class MacroWorkflowService {
         if (!supports(job.getCode()))
             throw new IllegalArgumentException("Unsupported macro workflow");
         var fetched = ingestion.ingestJob(job, triggerType);
-        var checked = validation.validate(fetched.getRawPayloadId());
-        if (checked.getFailed() > 0 || "REJECTED".equals(checked.getStatus()))
+        var checked = validation.validate(fetched.rawPayloadId());
+        if (checked.failed() > 0 || "REJECTED".equals(checked.status()))
             return new IngestionExecutionResponse(
-                    fetched.getRunId(),
-                    fetched.getRawPayloadId(),
+                    fetched.runId(),
+                    fetched.rawPayloadId(),
                     "REJECTED",
-                    fetched.getUpstreamStatus(),
-                    fetched.getContentType(),
-                    fetched.getChecksumSha256(),
-                    fetched.isDuplicateChecksum());
-        if (checked.getDataVersionId() == null)
+                    fetched.upstreamStatus(),
+                    fetched.contentType(),
+                    fetched.checksumSha256(),
+                    fetched.duplicateChecksum());
+        if (checked.dataVersionId() == null)
             return new IngestionExecutionResponse(
-                    fetched.getRunId(),
-                    fetched.getRawPayloadId(),
+                    fetched.runId(),
+                    fetched.rawPayloadId(),
                     "REJECTED",
-                    fetched.getUpstreamStatus(),
-                    fetched.getContentType(),
-                    fetched.getChecksumSha256(),
-                    fetched.isDuplicateChecksum());
+                    fetched.upstreamStatus(),
+                    fetched.contentType(),
+                    fetched.checksumSha256(),
+                    fetched.duplicateChecksum());
         var run = runs.startInternalBatch(job.getDataSource(), job, triggerType, "MACRO_BUILD");
         try {
-            var counts = writes.build(checked.getDataVersionId(), run);
+            var counts = writes.build(checked.dataVersionId(), run);
             return new IngestionExecutionResponse(
                     run.getId(),
-                    fetched.getRawPayloadId(),
+                    fetched.rawPayloadId(),
                     counts.get("inserted") + counts.get("updated") > 0 ? "SUCCESS" : "NO_CHANGE",
                     200,
                     "application/json",
-                    fetched.getChecksumSha256(),
+                    fetched.checksumSha256(),
                     counts.get("inserted") + counts.get("updated") == 0);
         } catch (RuntimeException e) {
             runs.markFailed(run, "PROTOCOL", null, "Macro build failed: " + e.getMessage());
-            lifecycle.rejectBuildFailure(checked.getDataVersionId(), "MACRO_BUILD", e);
+            lifecycle.rejectBuildFailure(checked.dataVersionId(), "MACRO_BUILD", e);
             throw e;
         }
     }

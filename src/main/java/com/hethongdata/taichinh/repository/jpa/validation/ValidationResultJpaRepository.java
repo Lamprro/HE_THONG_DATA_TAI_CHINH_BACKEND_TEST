@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.repository.jpa.validation;
 
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.ResultRow;
 import org.springframework.data.domain.Page;
-import java.time.Instant;
 import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
@@ -54,25 +54,6 @@ public interface ValidationResultJpaRepository extends JpaRepository<ValidationR
     List<ValidationResultEntity> findByLlmRunIdAndValidationRoundIdAndValidationTarget(
             UUID llmRunId, UUID validationRoundId, String validationTarget);
 
-    interface ResultRow {
-        UUID getId();
-        Long getValidationRuleId();
-        UUID getIngestionRunId();
-        String getStatus();
-        String getRuleCode();
-        String getSeverity();
-        String getHandlingStatus();
-        String getObservedValue();
-        String getExpectedValue();
-        String getMessage();
-        Instant getCheckedAt();
-        UUID getRawPayloadId();
-        UUID getResolvedByUserId();
-        Instant getResolvedAt();
-        String getResolutionNote();
-        String getValidationTarget();
-        String getSymbol();
-    }
 
     String RESULT_HISTORY_FILTER = """
             where (cast(:runId as uuid) is null or t.ingestion_run_id = :runId) and

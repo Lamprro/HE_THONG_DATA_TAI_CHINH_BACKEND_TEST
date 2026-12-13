@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.admin;
 
+import com.hethongdata.taichinh.dto.admin.AdminJson;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.DatasetFilters;
 import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,7 +13,6 @@ import static org.mockito.ArgumentMatchers.*;
 import org.springframework.data.domain.PageImpl;
 import static org.mockito.Mockito.when;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -50,7 +50,7 @@ class AdminConsoleSafetyTests {
   }
   @Test void redactsNestedCredentialsAndPreservesFinancialDecimalText() throws Exception {
     var json=new ObjectMapper().enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
-    var value=AdminConsoleReadService.safe(json.readTree("""
+    var value=AdminJson.safe(json.readTree("""
       {"price":12345678901234567890.125,"metadata":{"apiKey":"private","url":"https://example.org?token=private"},"error":"Bearer hidden"}
       """));
     assertThat(value.path("price").isTextual()).isTrue();

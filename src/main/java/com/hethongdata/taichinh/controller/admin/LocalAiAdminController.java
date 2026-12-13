@@ -1,9 +1,10 @@
 package com.hethongdata.taichinh.controller.admin;
 
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Visibility;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Schedule;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Operation;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import java.util.Map;
 import com.hethongdata.taichinh.service.user.UserReadSupport.Page;
 import com.hethongdata.taichinh.repository.jpa.LocalAiPublicationRepository.AdminPublication;
@@ -36,10 +37,6 @@ public class LocalAiAdminController {
         factory.setReadTimeout(15000);
         this.client = builder.clone().baseUrl(url).requestFactory(factory).build();
     }
-
-    public record Operation(@NotBlank @Size(min = 5, max = 300) String reason) {}
-    public record Schedule(@jakarta.validation.constraints.NotNull Boolean enabled,
-            @jakarta.validation.constraints.Pattern(regexp = "canonical|monthly") String mode) {}
 
     @GetMapping("/market-suite")
     public JsonNode marketPackages(@RequestParam(defaultValue = "") String version) {
@@ -104,8 +101,6 @@ public class LocalAiAdminController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid security symbol");
         return publications.managed(symbol, page, size);
     }
-
-    public record Visibility(@jakarta.validation.constraints.NotNull Boolean visible) {}
 
     @GetMapping("/market-suite/{version:[a-z0-9-]+}/prediction/{ticker:[A-Z0-9]+}/visibility")
     public Visibility visibility(@PathVariable String version, @PathVariable String ticker) {

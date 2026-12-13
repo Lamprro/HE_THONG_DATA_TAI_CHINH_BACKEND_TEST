@@ -179,12 +179,12 @@ class MacroPipelineIntegrationTests {
 
     @Test
     void fetchValidateBuildDuplicateAndCorrectionThroughRealPipeline() throws Exception {
-        assertThat(jobs.runNow(jobId).getStatus()).isEqualTo("SUCCESS");
+        assertThat(jobs.runNow(jobId).status()).isEqualTo("SUCCESS");
         assertThat(count("macro_observations")).isEqualTo(1);
         assertThat(count("validation_results")).isEqualTo(1);
         assertThat(db.queryForObject("SELECT status FROM data_versions", String.class))
                 .isEqualTo("ACTIVATED");
-        assertThat(jobs.runNow(jobId).getStatus()).isEqualTo("NO_CHANGE");
+        assertThat(jobs.runNow(jobId).status()).isEqualTo("NO_CHANGE");
         assertThat(count("macro_observations")).isEqualTo(1);
         assertThat(
                         db.queryForObject(
@@ -204,7 +204,7 @@ class MacroPipelineIntegrationTests {
                                 .path("source_record"))
                 .put("OBS_VALUE", "26000");
         reply(corrected.toString(), Instant.parse("2026-10-09T01:00:00Z"));
-        assertThat(jobs.runNow(jobId).getStatus()).isEqualTo("SUCCESS");
+        assertThat(jobs.runNow(jobId).status()).isEqualTo("SUCCESS");
         assertThat(
                         db.queryForObject(
                                 "SELECT value FROM macro_observations", java.math.BigDecimal.class))
@@ -218,7 +218,7 @@ class MacroPipelineIntegrationTests {
         var bad = MacroPayloadParserTests.payload();
         bad.put("country_code", "USA");
         reply(bad.toString(), Instant.now());
-        assertThat(jobs.runNow(jobId).getStatus()).isEqualTo("REJECTED");
+        assertThat(jobs.runNow(jobId).status()).isEqualTo("REJECTED");
         assertThat(count("macro_observations")).isZero();
         assertThat(count("data_versions")).isZero();
         assertThat(count("raw_payloads")).isEqualTo(1);
@@ -274,7 +274,7 @@ class MacroPipelineIntegrationTests {
 
     private String runSameMacroJob() {
         try {
-            return jobs.runNow(jobId).getStatus();
+            return jobs.runNow(jobId).status();
         } catch (org.springframework.web.server.ResponseStatusException conflict) {
             if (conflict.getStatusCode().value() == 409
                     && "This native job is already running on another worker".equals(conflict.getReason())) {

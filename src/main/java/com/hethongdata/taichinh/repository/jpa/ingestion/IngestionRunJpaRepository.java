@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.repository.jpa.ingestion;
 
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
-import com.hethongdata.taichinh.dto.ingestion.IngestionRunResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionRunResponse;
 
 import jakarta.persistence.LockModeType;
 
@@ -27,7 +27,7 @@ public interface IngestionRunJpaRepository extends JpaRepository<IngestionRunEnt
     Optional<IngestionRunEntity> findByIdForUpdate(@Param("runId") UUID runId);
     /** List projection deliberately excludes the large request/response bodies and snapshots. */
     @Query("""
-        select new com.hethongdata.taichinh.dto.ingestion.IngestionRunResponse(
+        select new com.hethongdata.taichinh.dto.ingestion.IngestionDtos$IngestionRunResponse(
             run.id, job.id, run.dataSource.id, run.triggerType, cast(run.status as String),
             run.startedAt, run.finishedAt, run.requestQueryParams, run.fetchedCount,
             run.insertedCount, run.updatedCount, run.rejectedCount, run.errorCount,

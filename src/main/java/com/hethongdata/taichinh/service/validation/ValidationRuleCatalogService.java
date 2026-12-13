@@ -1,6 +1,5 @@
 package com.hethongdata.taichinh.service.validation;
 
-import com.hethongdata.taichinh.service.admin.AdminConsoleReadService;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.RuleSummary;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -217,10 +216,6 @@ public class ValidationRuleCatalogService {
         var pageable = HistoryPage.request(page, size, search);
         var records = rules.findRuleHistory(
                 active, dataDomain.trim(), severity.trim(), search.trim(), pageable);
-        return HistoryPage.from(records.map(row -> new RuleSummary(
-                row.getId(), row.getCode(), row.getName(),
-                row.getDataDomain(), row.getSeverity(), row.getRuleType(),
-                AdminConsoleReadService.safe(row.getRuleConfig()), AdminConsoleReadService.cleanText(row.getDescription()), row.getIsActive(),
-                row.getCreatedAt(), row.getUpdatedAt(), row.getExecutorKey())));
+        return HistoryPage.from(records.map(RuleSummary::from));
     }
 }

@@ -130,4 +130,8 @@ public final class MasterDataDtos {
     }
 
     public record UpdateActivationRequest(@NotNull Boolean active) {}
+
+    public record JobProvisionResponse(UUID securityId, int affectedJobCount) {}
+
+    public record ReconciliationResponse(int provisionedJobCount) {}
 }

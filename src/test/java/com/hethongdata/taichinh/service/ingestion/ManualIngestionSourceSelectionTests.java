@@ -3,7 +3,7 @@ package com.hethongdata.taichinh.service.ingestion;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.application.port.ExternalFinancialDataPort;
 import com.hethongdata.taichinh.application.port.model.ExternalOperation;
-import com.hethongdata.taichinh.dto.ingestion.ManualIngestionRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.ManualIngestionRequest;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -19,11 +19,7 @@ class ManualIngestionSourceSelectionTests {
             new ChecksumService(), new ObjectMapper());
 
     ManualIngestionRequest request(String code) {
-        var request = new ManualIngestionRequest();
-        request.setOperation(ExternalOperation.QUOTE);
-        request.setProvider("vnstock");
-        request.setSymbol("FPT");
-        request.setDataSourceCode(code);
+        var request = new ManualIngestionRequest(ExternalOperation.QUOTE, "vnstock", code, "FPT", null, null, null, null);
         return request;
     }
 

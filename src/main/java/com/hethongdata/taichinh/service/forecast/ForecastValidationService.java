@@ -184,7 +184,7 @@ public class ForecastValidationService {
               for (var f : output.path("forecasts")) {
                 String target = f.path("metric_code").asText();
                 var targetType =
-                    com.hethongdata.taichinh.dto.forecast.ForecastRequest.Target.valueOf(target);
+                    com.hethongdata.taichinh.dto.forecast.ForecastDtos.ForecastRequest.Target.valueOf(target);
                 if (!targets.add(target)) issues.add("DUPLICATE_FORECAST_TARGET");
                 var latest =
                     ctx.points().stream()
@@ -218,7 +218,7 @@ public class ForecastValidationService {
                     issues.add("FORECAST_SCENARIOS_NOT_ORDERED");
                   previous = growth;
                   if (targetType
-                          == com.hethongdata.taichinh.dto.forecast.ForecastRequest.Target
+                          == com.hethongdata.taichinh.dto.forecast.ForecastDtos.ForecastRequest.Target
                               .STOCK_PRICE
                       && (growth.compareTo(BigDecimal.valueOf(-100)) <= 0
                           || !"VND_PER_SHARE".equals(latest.unit())))

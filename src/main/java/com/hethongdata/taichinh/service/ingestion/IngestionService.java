@@ -11,10 +11,10 @@ import com.hethongdata.taichinh.application.port.model.ExternalFetchRequest;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchResponse;
 import com.hethongdata.taichinh.application.port.model.ExternalOperation;
 import com.hethongdata.taichinh.common.AppParams;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
-import com.hethongdata.taichinh.dto.ingestion.IngestionRunResponse;
-import com.hethongdata.taichinh.dto.ingestion.ManualIngestionRequest;
-import com.hethongdata.taichinh.dto.ingestion.RawPayloadResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionRunResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.ManualIngestionRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.RawPayloadResponse;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
@@ -100,23 +100,23 @@ public class IngestionService {
     public IngestionExecutionResponse ingest(ManualIngestionRequest manualRequest) {
         LOGGER.info(
                 "Triggering manual ingestion: provider={}, operation={}, symbol={}",
-                manualRequest.getProvider(),
-                manualRequest.getOperation(),
-                manualRequest.getSymbol());
+                manualRequest.provider(),
+                manualRequest.operation(),
+                manualRequest.symbol());
         ExternalFetchRequest request =
                 new ExternalFetchRequest(
-                        manualRequest.getOperation(),
-                        manualRequest.getProvider(),
-                        manualRequest.getSymbol(),
-                        manualRequest.getStartDate(),
-                        manualRequest.getEndDate(),
-                        manualRequest.getInterval(),
+                        manualRequest.operation(),
+                        manualRequest.provider(),
+                        manualRequest.symbol(),
+                        manualRequest.startDate(),
+                        manualRequest.endDate(),
+                        manualRequest.interval(),
                         manualRequest.safeParameters());
         DataSourceEntity source;
-        if (manualRequest.getDataSourceCode() != null && !manualRequest.getDataSourceCode().isBlank()) {
-            source = dataSourcePersistence.findEntityActiveByCode(manualRequest.getDataSourceCode().trim())
+        if (manualRequest.dataSourceCode() != null && !manualRequest.dataSourceCode().isBlank()) {
+            source = dataSourcePersistence.findEntityActiveByCode(manualRequest.dataSourceCode().trim())
                     .orElseThrow(() -> new IllegalArgumentException(
-                            "No active data source configured with code " + manualRequest.getDataSourceCode()));
+                            "No active data source configured with code " + manualRequest.dataSourceCode()));
         } else {
             source = dataSourcePersistence.findEntityActiveByProvider(request.provider())
                     .orElseThrow(() -> new IllegalArgumentException(

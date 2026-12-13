@@ -19,7 +19,7 @@ import com.hethongdata.taichinh.application.port.error.ExternalFetchException;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchRequest;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchResponse;
 import com.hethongdata.taichinh.application.port.model.ExternalOperation;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
@@ -103,7 +103,7 @@ class NewsWorkflowServiceTests {
                 mock(ExternalFinancialDataPort.class), writes, new ChecksumService(),
                 new ObjectMapper(), mock(DataVersionLifecycleService.class));
 
-        assertThat(service.execute(job, "MANUAL").getStatus()).isEqualTo("SUCCESS");
+        assertThat(service.execute(job, "MANUAL").status()).isEqualTo("SUCCESS");
     }
 
     @Test
@@ -159,7 +159,7 @@ class NewsWorkflowServiceTests {
 
         NewsWorkflowService service = new NewsWorkflowService(versions, rawPayloads, runs, external,
                 writes, new ChecksumService(), json, mock(DataVersionLifecycleService.class));
-        assertThat(service.execute(job, "MANUAL").getStatus()).isEqualTo("SUCCESS");
+        assertThat(service.execute(job, "MANUAL").status()).isEqualTo("SUCCESS");
 
         RawPayloadEntity articleRaw = mock(RawPayloadEntity.class);
         when(articleRaw.getId()).thenReturn(UUID.randomUUID());
@@ -265,7 +265,7 @@ class NewsWorkflowServiceTests {
                 });
         var service = new NewsWorkflowService(versions, rawPayloads, runs, external, writes,
                 new ChecksumService(), json, mock(DataVersionLifecycleService.class));
-        assertThat(service.execute(job, "MANUAL").getStatus()).isEqualTo("SUCCESS");
+        assertThat(service.execute(job, "MANUAL").status()).isEqualTo("SUCCESS");
         verifyNoInteractions(external);
     }
 
@@ -304,7 +304,7 @@ class NewsWorkflowServiceTests {
                 versions, rawPayloads, runs, external, writes,
                 new ChecksumService(), new ObjectMapper(), lifecycle);
 
-        assertThat(service.execute(job, "SCHEDULED").getStatus()).isEqualTo("RETRY_PENDING");
+        assertThat(service.execute(job, "SCHEDULED").status()).isEqualTo("RETRY_PENDING");
         verify(writes).persistFetchedNewsData(eq(versionId), eq(run), anyList(), eq(1), anyList());
         verify(runs, never()).markFailed(any(), any(), any(), any());
         verify(lifecycle, never()).rejectBuildFailure(any(), any(), any());
@@ -339,7 +339,7 @@ class NewsWorkflowServiceTests {
 
         IngestionExecutionResponse result = service.execute(job, "MANUAL");
 
-        assertThat(result.getStatus()).isEqualTo("SUCCESS");
+        assertThat(result.status()).isEqualTo("SUCCESS");
         verify(writes).persistBuiltArticlesNoop(run, NewsWorkflowService.NEWS_DATA_FETCH);
         verifyNoInteractions(rawPayloads, external);
     }

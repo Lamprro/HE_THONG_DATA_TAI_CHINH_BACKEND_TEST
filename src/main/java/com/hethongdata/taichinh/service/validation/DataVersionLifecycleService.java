@@ -1,6 +1,8 @@
 package com.hethongdata.taichinh.service.validation;
 
-import com.hethongdata.taichinh.service.admin.AdminConsoleReadService;
+import org.springframework.data.domain.PageRequest;
+import java.util.List;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.DataVersionResponse;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.VersionSummary;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
@@ -123,12 +125,11 @@ public class DataVersionLifecycleService {
         var records = versions.findVersionHistory(
                 id, runId, status.trim(), dataDomain.trim(), search.trim(),
                 pageable);
-        return HistoryPage.from(records.map(row -> new VersionSummary(
-                row.getId(), row.getDataDomain(), row.getVersionCode(),
-                row.getStatus(), row.getParentDataVersionId(), row.getIngestionRunId(),
-                row.getEffectiveFrom(), row.getEffectiveTo(), row.getRowCount(),
-                row.getChecksumSha256(), AdminConsoleReadService.cleanText(row.getNotes()), row.getCreatedAt(),
-                row.getActivatedAt(), row.getSymbol(), row.getBuildRunId(),
-                row.getBuildInserted(), row.getBuildUpdated(), row.getBuildSkipped())));
+        return HistoryPage.from(records.map(VersionSummary::from));
+    }
+
+    public List<DataVersionResponse> latestVersions(int limit) {
+        return versions.findAllByOrderByCreatedAtDesc(PageRequest.of(0, Math.clamp(limit, 1, 100)))
+                .stream().map(DataVersionResponse::from).toList();
     }
 }

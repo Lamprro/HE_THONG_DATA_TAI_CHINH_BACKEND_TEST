@@ -2,7 +2,7 @@ package com.hethongdata.taichinh.service.admin;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.*;
-import com.hethongdata.taichinh.dto.ingestion.*;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.*;
 import com.hethongdata.taichinh.entity.ingestion.*;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
 import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
@@ -54,7 +54,7 @@ class AdminPipelineServiceTests {
     verify(jobs).runVersion(jobId,versionId);verify(jobs,never()).runOnce(any());verifyNoInteractions(ingest);
   }
   @Test void unsupportedRawOnlyOperationIsRejectedBeforeFetching() {
-    var request=new ManualIngestionRequest();request.setOperation(com.hethongdata.taichinh.application.port.model.ExternalOperation.MANAGEMENT);
+    var request = new ManualIngestionRequest(com.hethongdata.taichinh.application.port.model.ExternalOperation.MANAGEMENT, null, null, null, null, null, null, null);
     assertThatThrownBy(()->service.execute(request,p->{})).isInstanceOf(IllegalArgumentException.class);verifyNoInteractions(ingest);
   }
 }

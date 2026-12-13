@@ -8,7 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.hethongdata.taichinh.dto.validation.ValidationExecutionResponse;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
@@ -89,14 +89,14 @@ class ValidationJobServiceTests {
 
         ValidationExecutionResponse first = service.validate(firstRawId);
 
-        assertThat(first.getStatus()).isEqualTo("VALIDATED");
-        assertThat(first.getDataVersionId()).isNull();
+        assertThat(first.status()).isEqualTo("VALIDATED");
+        assertThat(first.dataVersionId()).isNull();
         verify(versions, never()).save(any(DataVersionEntity.class));
 
         ValidationExecutionResponse second = service.validate(secondRawId);
 
-        assertThat(second.getStatus()).isEqualTo("ACCEPTED");
-        assertThat(second.getDataVersionId()).isEqualTo(versionId);
+        assertThat(second.status()).isEqualTo("ACCEPTED");
+        assertThat(second.dataVersionId()).isEqualTo(versionId);
         ArgumentCaptor<DataVersionEntity> versionCaptor =
                 ArgumentCaptor.forClass(DataVersionEntity.class);
         verify(versions).save(versionCaptor.capture());
@@ -128,8 +128,8 @@ class ValidationJobServiceTests {
 
         ValidationExecutionResponse response = service.validate(rawId);
 
-        assertThat(response.getStatus()).isEqualTo("VALIDATED");
-        assertThat(response.getDataVersionId()).isNull();
+        assertThat(response.status()).isEqualTo("VALIDATED");
+        assertThat(response.dataVersionId()).isNull();
         verify(versions, never()).save(any(DataVersionEntity.class));
     }
 
@@ -177,7 +177,7 @@ class ValidationJobServiceTests {
         when(results.countValidatedRawPayloadsByIngestionRunId(runId)).thenReturn(1L);
         when(results.existsByIngestionRunIdAndStatusAndSeverityIn(eq(runId), eq("FAIL"), any())).thenReturn(true);
         var response = service.validate(id);
-        assertThat(response.getStatus()).isEqualTo("REJECTED");
+        assertThat(response.status()).isEqualTo("REJECTED");
         verify(ruleExecutor, never()).execute(titleRule, raw);
         verify(versions, never()).save(any());
         var saved = ArgumentCaptor.forClass(com.hethongdata.taichinh.entity.validation.ValidationResultEntity.class);

@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.financial;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.MetricDefinitionEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;

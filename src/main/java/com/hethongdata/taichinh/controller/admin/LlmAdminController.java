@@ -1,5 +1,7 @@
 package com.hethongdata.taichinh.controller.admin;
 
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.PromptEnableRequest;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.PromptVersionRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.LlmRunSummary;
@@ -68,9 +70,6 @@ public class LlmAdminController {
     public List<LlmRunStore.Outcome> validatePending(@RequestParam(defaultValue="5") int limit) {return service.validatePending(limit);}
 
     // --- /api/admin/prompts
-
-    public record PromptVersionRequest(@NotNull UUID basedOnId,@NotBlank @Size(max=40) String version,@NotBlank @Size(max=100000) String prompt,@NotBlank @Size(max=2000) String reason) {}
-    public record PromptEnableRequest(boolean enabled,@NotBlank @Size(max=2000) String reason) {}
 
     @GetMapping("/api/admin/prompts")
     public List<Map<String,Object>> prompts() {

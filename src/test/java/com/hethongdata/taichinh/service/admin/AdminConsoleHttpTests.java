@@ -75,8 +75,6 @@ class AdminConsoleHttpTests {
     @MockitoBean com.hethongdata.taichinh.service.validation.ValidationJobService validationJobs;
     @MockitoBean com.hethongdata.taichinh.service.validation.ValidationRuleCatalogService ruleCatalog;
     @MockitoBean com.hethongdata.taichinh.service.validation.DataVersionLifecycleService lifecycle;
-    @MockitoBean com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository validationResults;
-    @MockitoBean com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository versions;
     @MockitoBean AdminCommandService commands;
     @MockitoBean NewsLlmService news;
     @MockitoBean IngestionJobCatalogService jobs;

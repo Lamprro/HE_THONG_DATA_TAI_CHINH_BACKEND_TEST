@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.admin;
 
+import com.hethongdata.taichinh.dto.admin.AdminJson;
 import org.springframework.data.domain.Pageable;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.CommandSummary;
 import static com.hethongdata.taichinh.security.SecurityConfiguration.currentActor;
@@ -11,7 +12,7 @@ import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.AiCommandSummary;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.CommandResponse;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.CommandRequest;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
-import com.hethongdata.taichinh.dto.ingestion.ManualIngestionRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.ManualIngestionRequest;
 import com.hethongdata.taichinh.repository.jpa.admin.AdminCommandJpaRepository;
 import com.hethongdata.taichinh.service.ingestion.*;
 import com.hethongdata.taichinh.service.validation.ValidationJobService;
@@ -121,8 +122,8 @@ public class AdminCommandService {
         var body=json.convertValue(in,ManualIngestionRequest.class);
         var errors=validator.validate(body);
         if (!errors.isEmpty()) throw new IllegalArgumentException(errors.iterator().next().getPropertyPath()+" is required or invalid");
-        if("INGEST_VALIDATE_BUILD".equals(action)) AdminPipelineService.builder(body.getOperation());
-        var normalized=new com.hethongdata.taichinh.application.port.model.ExternalFetchRequest(body.getOperation(),body.getProvider(),body.getSymbol(),body.getStartDate(),body.getEndDate(),body.getInterval(),body.safeParameters());
+        if("INGEST_VALIDATE_BUILD".equals(action)) AdminPipelineService.builder(body.operation());
+        var normalized=new com.hethongdata.taichinh.application.port.model.ExternalFetchRequest(body.operation(),body.provider(),body.symbol(),body.startDate(),body.endDate(),body.interval(),body.safeParameters());
         yield "ingestion:"+normalized.provider()+":"+normalized.symbol()+":"+normalized.operation();
       }
       case "REPLAY_RUN" -> resource("MANUAL_INGESTION",json.valueToTree(replayInput(uuid(in,"runId"))));
@@ -139,15 +140,14 @@ public class AdminCommandService {
     try {
       var input=json.readTree(replay.getRequestJson());
       if(!input.hasNonNull("operation")) throw new IllegalArgumentException("Internal builder runs must be replayed using their job; inspect current job parameters first");
-      var body=new ManualIngestionRequest();
-      body.setOperation(com.hethongdata.taichinh.application.port.model.ExternalOperation.valueOf(input.path("operation").asText()));
-      body.setDataSourceCode(replay.getSourceCode());
-      body.setProvider(input.path("provider").asText(null)); body.setSymbol(input.path("symbol").asText(null));
-      if(!input.path("startDate").asText("").isBlank()) body.setStartDate(java.time.LocalDate.parse(input.path("startDate").asText()));
-      if(!input.path("endDate").asText("").isBlank()) body.setEndDate(java.time.LocalDate.parse(input.path("endDate").asText()));
-      body.setInterval(input.path("interval").asText(null));
-      if(input.path("parameters").isObject()) body.setParameters(json.convertValue(input.path("parameters"),new com.fasterxml.jackson.core.type.TypeReference<Map<String,String>>(){}));
-      return body;
+      return new ManualIngestionRequest(
+          com.hethongdata.taichinh.application.port.model.ExternalOperation.valueOf(input.path("operation").asText()),
+          input.path("provider").asText(null), replay.getSourceCode(), input.path("symbol").asText(null),
+          input.path("startDate").asText("").isBlank() ? null : java.time.LocalDate.parse(input.path("startDate").asText()),
+          input.path("endDate").asText("").isBlank() ? null : java.time.LocalDate.parse(input.path("endDate").asText()),
+          input.path("interval").asText(null),
+          input.path("parameters").isObject() ? json.convertValue(input.path("parameters"),
+              new com.fasterxml.jackson.core.type.TypeReference<Map<String,String>>() {}) : null);
     } catch(IllegalArgumentException e) { throw e; }
     catch(Exception e) { throw new IllegalArgumentException("Original request is not replayable"); }
   }
@@ -157,13 +157,13 @@ public class AdminCommandService {
   }
   private void rejectCredentials(JsonNode node) {
     if(node.isObject()) node.fields().forEachRemaining(e -> {
-      if(AdminConsoleReadService.sensitive(e.getKey())) throw new IllegalArgumentException("Credentials must not be included in operation input");
+      if(AdminJson.sensitive(e.getKey())) throw new IllegalArgumentException("Credentials must not be included in operation input");
       rejectCredentials(e.getValue());
     }); else if(node.isArray()) node.forEach(this::rejectCredentials);
   }
 
   public CommandResponse find(UUID id) {
-    return CommandResponse.from(getEntity(id), text -> AdminConsoleReadService.safe(json, text));
+    return CommandResponse.from(getEntity(id), json);
   }
 
   private AdminCommandEntity getEntity(UUID id) {
@@ -186,10 +186,7 @@ public class AdminCommandService {
 
   public HistoryPage<AiCommandSummary> aiHistory(int page, int size, String action, String status, String search) {
     var records = repository.findAiHistory(AdminAiActionService.ACTIONS, action, status, search, PageRequest.of(page, size));
-    return new HistoryPage<>(records.map(row ->
-        new AiCommandSummary(row.getId(), row.getAction(),
-            row.getResourceKey(), row.getStatus(), row.getOutcome(), row.getErrorMessage(), row.getCreatedAt())).getContent(),
-        records.getTotalElements());
+    return HistoryPage.from(records.map(AiCommandSummary::from));
   }
 
   public CommandResponse acknowledge(UUID id,String note) {
@@ -266,7 +263,7 @@ public class AdminCommandService {
           if(execution.upstreamStatus()!=null) result.put("upstreamStatus",execution.upstreamStatus());
         }
         repository.recordFailure(id, owner,
-            AdminConsoleReadService.safe(json.getNodeFactory().textNode(message.substring(0,Math.min(2000,message.length())))).asText(),
+            AdminJson.safe(json.getNodeFactory().textNode(message.substring(0,Math.min(2000,message.length())))).asText(),
             result.toString());
         events.changed(id);
       } finally { inFlight.remove(id); }
@@ -276,7 +273,7 @@ public class AdminCommandService {
     }
   }
   private void progress(UUID id,JsonNode state) {
-    repository.updateProgress(id, owner, AdminConsoleReadService.safe(state).toString());
+    repository.updateProgress(id, owner, AdminJson.safe(state).toString());
     events.changed(id);
   }
   private JsonNode canonical(JsonNode node) {
@@ -307,9 +304,6 @@ public class AdminCommandService {
       var pageable = HistoryPage.request(page, size, search);
       var records = repository.findCommandHistory(
               id, status.trim(), search.trim(), id != null && page == 0 ? Pageable.unpaged() : pageable);
-      return HistoryPage.from(records.map(row -> new CommandSummary(
-              row.getId(), row.getAction(), row.getStatus(),
-              row.getCreatedAt(), AdminConsoleReadService.cleanText(row.getReason()), row.getPrincipal(),
-              row.getStartedAt())));
+      return HistoryPage.from(records.map(CommandSummary::from));
   }
 }

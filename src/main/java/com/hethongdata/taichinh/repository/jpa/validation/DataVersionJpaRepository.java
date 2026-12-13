@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.repository.jpa.validation;
 
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.VersionRow;
 import org.springframework.data.domain.Page;
-import java.time.Instant;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
 
 import org.springframework.data.domain.Pageable;
@@ -27,26 +27,6 @@ public interface DataVersionJpaRepository extends JpaRepository<DataVersionEntit
     @Query("select version from DataVersionEntity version where version.id = :id")
     Optional<DataVersionEntity> findByIdForUpdate(@Param("id") UUID id);
 
-    interface VersionRow {
-        UUID getId();
-        String getDataDomain();
-        String getVersionCode();
-        String getStatus();
-        UUID getParentDataVersionId();
-        UUID getIngestionRunId();
-        Instant getEffectiveFrom();
-        Instant getEffectiveTo();
-        Long getRowCount();
-        String getChecksumSha256();
-        String getNotes();
-        Instant getCreatedAt();
-        Instant getActivatedAt();
-        String getSymbol();
-        UUID getBuildRunId();
-        Integer getBuildInserted();
-        Integer getBuildUpdated();
-        Long getBuildSkipped();
-    }
 
     String VERSION_HISTORY_FILTER = """
             where (cast(:id as uuid) is null or t.id = :id) and

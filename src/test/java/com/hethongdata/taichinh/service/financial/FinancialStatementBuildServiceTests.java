@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.application.port.error.ExternalErrorCategory;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
@@ -268,7 +268,7 @@ class FinancialStatementBuildServiceTests {
 
         IngestionExecutionResponse response = service.execute(job, "MANUAL");
 
-        assertThat(response.getStatus()).isEqualTo("COMPLETED_WITH_REJECTIONS");
+        assertThat(response.status()).isEqualTo("COMPLETED_WITH_REJECTIONS");
         verify(runs)
                 .markFailed(
                         eq(buildRun),

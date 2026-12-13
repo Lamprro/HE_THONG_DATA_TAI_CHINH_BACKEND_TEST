@@ -2,7 +2,7 @@ package com.hethongdata.taichinh.service.admin;
 
 import com.fasterxml.jackson.databind.*;
 import com.hethongdata.taichinh.application.port.model.*;
-import com.hethongdata.taichinh.dto.ingestion.*;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.*;
 import com.hethongdata.taichinh.service.ingestion.IngestionJobPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.*;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
@@ -38,11 +38,11 @@ public class AdminPipelineService {
     };
   }
   public JsonNode execute(ManualIngestionRequest request,Consumer<JsonNode> progress) {
-    builder(request.getOperation());
+    builder(request.operation());
     var response=ingestion.ingest(request);
-    var stage=json.createObjectNode().put("stage","SOURCE_SAVED").put("sourceRunId",response.getRunId().toString());
+    var stage=json.createObjectNode().put("stage","SOURCE_SAVED").put("sourceRunId",response.runId().toString());
     stage.set("source",json.valueToTree(response)); progress.accept(stage);
-    return processRun(response.getRunId(),progress);
+    return processRun(response.runId(),progress);
   }
   public JsonNode processRun(UUID runId,Consumer<JsonNode> progress) {
     var run=runs.findById(runId).orElseThrow(()->new IllegalArgumentException("Ingestion run not found"));

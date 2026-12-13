@@ -1,12 +1,12 @@
 package com.hethongdata.taichinh.controller.ingestion;
 
-import com.hethongdata.taichinh.dto.ingestion.CreateIngestionJobRequest;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
-import com.hethongdata.taichinh.dto.ingestion.IngestionJobResponse;
-import com.hethongdata.taichinh.dto.ingestion.IngestionRunResponse;
-import com.hethongdata.taichinh.dto.ingestion.ManualIngestionRequest;
-import com.hethongdata.taichinh.dto.ingestion.RawPayloadResponse;
-import com.hethongdata.taichinh.dto.ingestion.UpdateIngestionJobActivationRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.CreateIngestionJobRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionJobResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionRunResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.ManualIngestionRequest;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.RawPayloadResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.UpdateIngestionJobActivationRequest;
 import com.hethongdata.taichinh.dto.source.DataSourceDtos.DataSourceRequest;
 import com.hethongdata.taichinh.dto.source.DataSourceDtos.DataSourceResponse;
 import com.hethongdata.taichinh.service.ingestion.IngestionJobService;

@@ -1,11 +1,12 @@
 package com.hethongdata.taichinh.repository.jpa.admin;
 
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.CommandRow;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.AiHistoryRow;
 import org.springframework.data.repository.query.Param;
 import com.hethongdata.taichinh.entity.admin.AdminCommandEntity;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.time.Instant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,15 +21,6 @@ public interface AdminCommandJpaRepository extends JpaRepository<AdminCommandEnt
           AND (:action='' OR action=:action) AND (:status='' OR status=:status)
           AND (:search='' OR strpos(lower(concat_ws(' ', id::text, resource_key, reason)), lower(:search))>0)
         """;
-    interface AiHistoryRow {
-        UUID getId();
-        String getAction();
-        String getResourceKey();
-        String getStatus();
-        String getOutcome();
-        String getErrorMessage();
-        Instant getCreatedAt();
-    }
 
     @Query(value = """
         SELECT id,action,resource_key AS "resourceKey",status,error_message AS "errorMessage",
@@ -146,15 +138,6 @@ public interface AdminCommandJpaRepository extends JpaRepository<AdminCommandEnt
         """, nativeQuery = true)
     void expireLeases();
 
-    interface CommandRow {
-        UUID getId();
-        String getAction();
-        String getStatus();
-        Instant getCreatedAt();
-        String getReason();
-        String getPrincipal();
-        Instant getStartedAt();
-    }
 
     String COMMAND_HISTORY_FILTER = """
             where (cast(:id as uuid) is null or t.id = :id) and

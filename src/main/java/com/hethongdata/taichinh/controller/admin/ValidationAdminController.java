@@ -1,26 +1,22 @@
 package com.hethongdata.taichinh.controller.admin;
 
+import com.hethongdata.taichinh.service.admin.AdminConsoleReadService;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.RuleUpdateRequest;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.SourceReview;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.RuleSummary;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.VersionSummary;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.ResultSummary;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.hethongdata.taichinh.dto.validation.ValidationExecutionResponse;
-import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
-import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
-import com.hethongdata.taichinh.entity.validation.ValidationRuleEntity;
-import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
-import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationExecutionResponse;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.DataVersionResponse;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationResultResponse;
+import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationRuleResponse;
 import com.hethongdata.taichinh.service.validation.ValidationJobService;
 import com.hethongdata.taichinh.service.validation.DataVersionLifecycleService;
-import com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 import com.hethongdata.taichinh.service.validation.ValidationRuleCatalogService;
 
-import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,7 +26,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,31 +35,15 @@ import java.util.UUID;
 public class ValidationAdminController {
     private final ValidationJobService jobs;
     private final ValidationRuleCatalogService rules;
-    private final ValidationResultJpaRepository results;
-    private final DataVersionJpaRepository versions;
     private final DataVersionLifecycleService lifecycle;
-    private final AccountJpaRepository accounts;
+    private final AdminConsoleReadService admin;
 
-    public record SourceReview(@NotNull Boolean accept, String reason) {}
-
-    public record RuleUpdateRequest(
-            String name,
-            String severity,
-            String description,
-            Boolean active,
-            JsonNode ruleConfig) {}
-
-    public ValidationAdminController(
-            ValidationJobService jobs,
-            ValidationRuleCatalogService rules,
-            ValidationResultJpaRepository results,
-            DataVersionJpaRepository versions, DataVersionLifecycleService lifecycle, AccountJpaRepository accounts) {
+    public ValidationAdminController(ValidationJobService jobs, ValidationRuleCatalogService rules,
+            DataVersionLifecycleService lifecycle, AdminConsoleReadService admin) {
         this.jobs = jobs;
         this.rules = rules;
-        this.results = results;
-        this.versions = versions;
         this.lifecycle = lifecycle;
-        this.accounts = accounts;
+        this.admin = admin;
     }
 
     @PostMapping("/rules/seed")
@@ -73,20 +52,20 @@ public class ValidationAdminController {
     }
 
     @GetMapping("/rules")
-    public List<ValidationRuleEntity> listRules() {
-        return rules.list();
+    public List<ValidationRuleResponse> listRules() {
+        return rules.list().stream().map(ValidationRuleResponse::from).toList();
     }
 
     @PatchMapping("/rules/{ruleId}")
-    public ValidationRuleEntity updateRule(
+    public ValidationRuleResponse updateRule(
             @PathVariable Long ruleId, @RequestBody RuleUpdateRequest request) {
-        return rules.update(
+        return ValidationRuleResponse.from(rules.update(
                 ruleId,
                 request.name(),
                 request.severity(),
                 request.description(),
                 request.active(),
-                request.ruleConfig());
+                request.ruleConfig()));
     }
 
     @PostMapping("/raw-payloads/{rawPayloadId}")
@@ -101,32 +80,26 @@ public class ValidationAdminController {
     }
 
     @GetMapping("/results")
-    public List<ValidationResultEntity> results(@RequestParam(defaultValue = "50") int limit) {
-        return results.findAllByOrderByCheckedAtDesc(
-                PageRequest.of(0, Math.max(1, Math.min(limit, 100))));
+    public List<ValidationResultResponse> results(@RequestParam(defaultValue = "50") int limit) {
+        return jobs.latestResults(limit, false);
     }
 
     @GetMapping("/results/open")
-    public List<ValidationResultEntity> openFailures(
+    public List<ValidationResultResponse> openFailures(
             @RequestParam(defaultValue = "50") int limit) {
-        return results.findByStatusAndHandlingStatusOrderByCheckedAtDesc(
-                "FAIL", "OPEN", PageRequest.of(0, Math.max(1, Math.min(limit, 100))));
+        return jobs.latestResults(limit, true);
     }
 
     @PostMapping("/data-versions/{versionId}/review")
-    public DataVersionEntity review(@PathVariable UUID versionId, @Valid @RequestBody SourceReview decision,
+    public DataVersionResponse review(@PathVariable UUID versionId, @Valid @RequestBody SourceReview decision,
             Authentication authentication) {
-        var matches = accounts.findTop2ByUsername(authentication.getName());
-        if (matches.size() != 1 || matches.getFirst().getUserId() == null) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin account has no unique user profile");
-        }
-        return lifecycle.reviewSourceConflict(versionId, matches.getFirst().getUserId(), decision.accept(), decision.reason());
+        UUID userId = admin.requireAdminUserId(authentication.getName());
+        return DataVersionResponse.from(lifecycle.reviewSourceConflict(versionId, userId, decision.accept(), decision.reason()));
     }
 
     @GetMapping("/data-versions")
-    public List<DataVersionEntity> versions(@RequestParam(defaultValue = "50") int limit) {
-        return versions.findAllByOrderByCreatedAtDesc(
-                PageRequest.of(0, Math.max(1, Math.min(limit, 100))));
+    public List<DataVersionResponse> versions(@RequestParam(defaultValue = "50") int limit) {
+        return lifecycle.latestVersions(limit);
     }
 
     @GetMapping("/results/history")

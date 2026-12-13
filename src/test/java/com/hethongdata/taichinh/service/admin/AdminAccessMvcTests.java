@@ -34,7 +34,7 @@ class AdminAccessMvcTests {
     @GetMapping("/v3/api-docs/admin") String docs() { return "api"; }
     @GetMapping("/api/v1/public-probe") String publicRead() { return "ok"; }
     @GetMapping("/api/health") String health() { return "UP"; }
-    @PostMapping("/api/admin/example/{id}") String typed(@PathVariable java.util.UUID id,@RequestBody com.hethongdata.taichinh.dto.forecast.ForecastRequest body) { return "ok"; }
+    @PostMapping("/api/admin/example/{id}") String typed(@PathVariable java.util.UUID id,@RequestBody com.hethongdata.taichinh.dto.forecast.ForecastDtos.ForecastRequest body) { return "ok"; }
   }
   @Test void invalidIdsAndJsonReturnActionableBadRequestInsteadOfInternalServerError() throws Exception {
     var mvc=MockMvcBuilders.standaloneSetup(new Probe())

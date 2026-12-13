@@ -1,15 +1,25 @@
 name: Deploy Spring Boot
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
-concurrency:
-  group: backend-deploy
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
+  contracts:
+    uses: ./.github/workflows/ci.yml
+
+  tests:
+    uses: ./.github/workflows/test.yml
+
   deploy:
-    # Merging code must not deploy an unreviewed runtime or run manual DB migrations.
+    needs: [contracts, tests]
+    concurrency:
+      group: backend-deploy
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main'
     runs-on: self-hosted
     timeout-minutes: 20
@@ -31,15 +41,23 @@ jobs:
           if not key.strip() or len(key.encode("utf-8")) < 32:
               raise SystemExit("FINANCIAL_JWT_SECRET needs at least 32 UTF-8 bytes.")
           PY
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           # Keep the server's Docker/Maven cache between deployments.
           # The changed service is recreated by compose without taking the
           # whole project down first.
           docker compose --env-file "$APP_ENV_FILE" build --build-arg APP_BUILD_COMMIT="$GITHUB_SHA"
-          docker compose --env-file "$APP_ENV_FILE" up -d --remove-orphans
+          # A slower build or a rerun must never replace a newer main.
+          latest=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "Skipping superseded commit $GITHUB_SHA (main is $latest)."
+            exit 0
+          fi
+          docker compose --env-file "$APP_ENV_FILE" up -d --no-build app
 
           # Fail the workflow if the newly started API never becomes healthy.
           for attempt in $(seq 1 30); do
-            if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/api/health | grep -q "$GITHUB_SHA"; then
+            if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/api/health |
+              python3 -c 'import json, os, sys; h=json.load(sys.stdin); sys.exit(h.get("status") != "UP" or h.get("buildCommit") != os.environ["GITHUB_SHA"])'; then
               echo "Backend health check passed."
               break
             fi
@@ -54,7 +72,7 @@ jobs:
           login_status=$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' \
             --header 'Content-Type: application/json' --data '{}' http://127.0.0.1:8080/api/auth/login)
           admin_status=$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' \
-            http://127.0.0.1:8080/api/admin/console/session)
+            "http://127.0.0.1:8080/api/admin/console/commands?size=1")
           if [ "$login_status" != 400 ] || [ "$admin_status" != 401 ]; then
             echo "Unexpected login or Admin access status."
             exit 1

@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.controller.admin;
 
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.SeedResult;
 import com.hethongdata.taichinh.service.ingestion.IngestionJobCatalogService;
 import com.hethongdata.taichinh.service.llm.LlmPromptCatalog;
 import com.hethongdata.taichinh.service.master.MasterDataCatalogService;
@@ -18,8 +19,6 @@ public class CatalogAdminController {
         this.master = master;
         this.prompts = prompts;
     }
-
-    public record SeedResult(int count) {}
 
     @PostMapping("/ingestion-jobs/seed")
     public SeedResult seedJobs() { return new SeedResult(jobs.seed()); }

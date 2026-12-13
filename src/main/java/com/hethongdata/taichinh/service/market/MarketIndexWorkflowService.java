@@ -1,7 +1,7 @@
 package com.hethongdata.taichinh.service.market;
 
 import com.hethongdata.taichinh.application.port.error.ExternalErrorCategory;
-import com.hethongdata.taichinh.dto.ingestion.IngestionExecutionResponse;
+import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;

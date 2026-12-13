@@ -160,8 +160,8 @@ class DataEnrichmentIsolatedIntegrationTests {
                 .put("startDate","2016-01-01").put("endDate","2016-12-31"));
         when(audit.startInternalBatch(any(),eq(job),eq("MANUAL"),eq("FINANCIAL_METRIC_CALCULATE"))).thenReturn(run);
         var workflow=new FinancialMetricWorkflowService(null,audit,null,null,metrics,actual,runs,json,null);
-        assertThat(tx.execute(s->workflow.executeCalculate(job,"MANUAL")).getStatus()).isEqualTo("SUCCESS");
-        assertThat(tx.execute(s->workflow.executeCalculate(job,"MANUAL")).getRunId()).isEqualTo(id);
+        assertThat(tx.execute(s->workflow.executeCalculate(job,"MANUAL")).status()).isEqualTo("SUCCESS");
+        assertThat(tx.execute(s->workflow.executeCalculate(job,"MANUAL")).runId()).isEqualTo(id);
         assertThat(db.queryForObject("SELECT count(*) FROM financial_metrics WHERE is_canonical "
                 + "AND input_snapshot->'inputs' IS NOT NULL AND raw_payload_id IS NOT NULL "
                 + "AND data_version_id IS NOT NULL",Integer.class)).isEqualTo(3);

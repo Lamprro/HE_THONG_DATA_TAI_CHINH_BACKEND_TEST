@@ -39,6 +39,7 @@ class AccountPasswordEncoderTests {
         var stored = new AtomicReference<>(oldHash);
         when(repository.findTop2ByUsername("fixture-user")).thenReturn(List.of(account));
         when(account.getId()).thenReturn(id);
+        when(account.getUserId()).thenReturn(UUID.randomUUID());
         when(account.getUsername()).thenReturn("fixture-user");
         when(account.getStatus()).thenReturn("ACTIVE");
         when(account.getRole()).thenReturn(role);

@@ -1,6 +1,8 @@
 package com.hethongdata.taichinh.controller.admin;
 
-import com.hethongdata.taichinh.service.admin.AdminConsoleReadService;
+import com.hethongdata.taichinh.jwt.JwtService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import com.hethongdata.taichinh.dto.validation.ValidationDtos.RuleUpdateRequest;
 import com.hethongdata.taichinh.dto.validation.ValidationDtos.SourceReview;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.RuleSummary;
@@ -13,7 +15,6 @@ import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationResultRe
 import com.hethongdata.taichinh.dto.validation.ValidationDtos.ValidationRuleResponse;
 import com.hethongdata.taichinh.service.validation.ValidationJobService;
 import com.hethongdata.taichinh.service.validation.DataVersionLifecycleService;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RequestBody;
 import com.hethongdata.taichinh.service.validation.ValidationRuleCatalogService;
 
@@ -36,14 +37,12 @@ public class ValidationAdminController {
     private final ValidationJobService jobs;
     private final ValidationRuleCatalogService rules;
     private final DataVersionLifecycleService lifecycle;
-    private final AdminConsoleReadService admin;
 
     public ValidationAdminController(ValidationJobService jobs, ValidationRuleCatalogService rules,
-            DataVersionLifecycleService lifecycle, AdminConsoleReadService admin) {
+            DataVersionLifecycleService lifecycle) {
         this.jobs = jobs;
         this.rules = rules;
         this.lifecycle = lifecycle;
-        this.admin = admin;
     }
 
     @PostMapping("/rules/seed")
@@ -92,8 +91,8 @@ public class ValidationAdminController {
 
     @PostMapping("/data-versions/{versionId}/review")
     public DataVersionResponse review(@PathVariable UUID versionId, @Valid @RequestBody SourceReview decision,
-            Authentication authentication) {
-        UUID userId = admin.requireAdminUserId(authentication.getName());
+            @AuthenticationPrincipal Jwt jwt) {
+        UUID userId = JwtService.userId(jwt);
         return DataVersionResponse.from(lifecycle.reviewSourceConflict(versionId, userId, decision.accept(), decision.reason()));
     }
 

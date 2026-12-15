@@ -68,6 +68,7 @@ class AdminConsoleHttpTests {
     static class Config {}
 
     @Autowired MockMvc mvc;
+    @Autowired com.hethongdata.taichinh.jwt.JwtService tokens;
     @Autowired ObjectMapper json;
     @Autowired PasswordEncoder passwords;
     @MockitoBean RoleJpaRepository roles;
@@ -241,14 +242,14 @@ class AdminConsoleHttpTests {
     }
 
     @Test
-    void notesUseTheValidatedUsername() throws Exception {
+    void notesUseTheSignedUserId() throws Exception {
         var id = UUID.randomUUID();
-        when(reads.reviewIssue(id, "Checked provider", "operator")).thenReturn(new ReviewReceipt(id, id, false));
+        when(reads.reviewIssue(id, "Checked provider", TestJwt.USER_ID)).thenReturn(new ReviewReceipt(id, id, false));
         mvc.perform(post("/api/admin/console/issues/" + id + "/reviews").header("Authorization", OPERATOR)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                     {"reason":"Checked provider"}
                     """)).andExpect(status().isOk()).andExpect(jsonPath("$.validationStatusChanged").value(false));
-        verify(reads).reviewIssue(id, "Checked provider", "operator");
+        verify(reads).reviewIssue(id, "Checked provider", TestJwt.USER_ID);
     }
 
     @Test
@@ -331,10 +332,58 @@ class AdminConsoleHttpTests {
         mvc.perform(get(route).header("Authorization", "Bearer " + viewerToken)).andExpect(status().isForbidden());
     }
 
+    @Test
+    void versionReviewUsesProfileIdFromLoginWithoutAnotherAccountLookup() throws Exception {
+        fixture("operator", "ADMIN", "ACTIVE");
+        var userId = accounts.findTop2ByUsername("operator").getFirst().getUserId();
+        var response = login("operator", "correct-password").andExpect(status().isOk()).andReturn().getResponse();
+        var token = json.readTree(response.getContentAsString()).path("accessToken").asText();
+        org.mockito.Mockito.clearInvocations(accounts);
+        var id = UUID.randomUUID();
+        var path = "/api/admin/validation/data-versions/" + id + "/review";
+        var body = """
+                {"accept":true,"reason":"Checked source"}
+                """;
+        mvc.perform(post(path).header("Authorization", "Bearer " + TestJwt.accessToken("viewer", "USER"))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        when(lifecycle.reviewSourceConflict(id, userId, true, "Checked source"))
+                .thenReturn(mock(com.hethongdata.taichinh.entity.validation.DataVersionEntity.class));
+        mvc.perform(post(path).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+        verify(lifecycle).reviewSourceConflict(id, userId, true, "Checked source");
+        org.mockito.Mockito.verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void registrationSignsTheCreatedProfileId() throws Exception {
+        when(roles.findUserRole()).thenReturn(java.util.Optional.of(mock(RoleEntity.class)));
+        var response = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"username":"new-user","password":"test-password"}
+                        """)).andExpect(status().isCreated()).andReturn().getResponse();
+        var jwt = tokens.decode(json.readTree(response.getContentAsString()).path("accessToken").asText());
+        var profileId = UUID.fromString(jwt.getClaimAsString("userId"));
+        verify(accounts).insertUserProfile(profileId, "new-user");
+        var saved = org.mockito.ArgumentCaptor.forClass(AccountEntity.class);
+        verify(accounts).save(saved.capture());
+        org.assertj.core.api.Assertions.assertThat(profileId)
+                .isEqualTo(saved.getValue().getUserId()).isNotEqualTo(saved.getValue().getId());
+    }
+
+    @Test
+    void loginRejectsAccountWithoutProfile() throws Exception {
+        fixture("unlinked", "ADMIN", "ACTIVE");
+        var unlinked = accounts.findTop2ByUsername("unlinked").getFirst();
+        when(unlinked.getUserId()).thenReturn(null);
+        login("unlinked", "correct-password").andExpect(status().isUnauthorized());
+    }
+
     private void fixture(String username, String role, String status) {
         var account = mock(AccountEntity.class);
         var roles = mock(RoleEntity.class);
         when(account.getUsername()).thenReturn(username);
+        when(account.getId()).thenReturn(UUID.randomUUID());
+        when(account.getUserId()).thenReturn(UUID.randomUUID());
         when(account.getEmail()).thenReturn(username + "@example.test");
         when(account.getPasswordHash()).thenReturn(passwords.encode("correct-password"));
         when(account.getStatus()).thenReturn(status);

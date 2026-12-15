@@ -12,6 +12,8 @@ public final class TestJwt {
     public static final String PROPERTY = "financial.security.jwt-secret=" + TEST_KEY;
     private static final JwtService TOKENS = new JwtService(TEST_KEY, mock(StringRedisTemplate.class));
 
+    public static final java.util.UUID USER_ID = java.util.UUID.randomUUID();
+
     private TestJwt() {}
 
     public static String admin() {
@@ -20,6 +22,6 @@ public final class TestJwt {
 
     public static String accessToken(String username, String role) {
         return TOKENS.issue(UsernamePasswordAuthenticationToken.authenticated(username, null,
-                List.of(new SimpleGrantedAuthority("ROLE_" + role))), username + "@example.test").getTokenValue();
+                List.of(new SimpleGrantedAuthority("ROLE_" + role))), username + "@example.test", USER_ID).getTokenValue();
     }
 }

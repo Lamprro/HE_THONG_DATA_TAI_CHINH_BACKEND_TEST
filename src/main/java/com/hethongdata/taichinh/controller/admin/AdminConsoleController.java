@@ -5,6 +5,9 @@ import com.hethongdata.taichinh.service.admin.*;
 import com.hethongdata.taichinh.service.llm.NewsLlmService;
 import java.util.*;
 import org.springframework.http.*;
+import com.hethongdata.taichinh.jwt.JwtService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -74,8 +77,8 @@ public class AdminConsoleController {
     return reads.articleTitles(news.candidates(limit));
   }
   @GetMapping("/issues/{id}/reviews") public List<IssueReview> reviews(@PathVariable UUID id) { return reads.issueReviews(id); }
-  @PostMapping("/issues/{id}/reviews") public ReviewReceipt reviewIssue(@PathVariable UUID id,@RequestBody ReasonRequest body, Authentication authentication) {
-    return reads.reviewIssue(id, body.reason(), authentication.getName());
+  @PostMapping("/issues/{id}/reviews") public ReviewReceipt reviewIssue(@PathVariable UUID id,@RequestBody ReasonRequest body, @AuthenticationPrincipal Jwt jwt) {
+    return reads.reviewIssue(id, body.reason(), JwtService.userId(jwt));
   }
 
   @GetMapping("/commands")

@@ -48,11 +48,14 @@ public class AccountSecurityService {
                 throw new UsernameNotFoundException("Account unavailable");
             }
             var account = candidates.getFirst();
+            if (account.getUserId() == null) {
+                throw new UsernameNotFoundException("Account profile unavailable");
+            }
             var role = account.getRole().getCode().toUpperCase(Locale.ROOT).replaceFirst("^ROLE_", "");
             if (!List.of("ADMIN", "USER").contains(role)) {
                 throw new UsernameNotFoundException("Account role unavailable");
             }
-            return new AccountPrincipal(account.getId(), account.getUsername(), account.getEmail(),
+            return new AccountPrincipal(account.getId(), account.getUserId(), account.getUsername(), account.getEmail(),
                     account.getPasswordHash(), role);
         });
         provider.setPasswordEncoder(passwords);
@@ -61,7 +64,7 @@ public class AccountSecurityService {
             if (accounts.replacePasswordHash(principal.id, principal.getPassword(), hash) != 1) {
                 throw new BadCredentialsException("Account credentials changed");
             }
-            return new AccountPrincipal(principal.id, principal.getUsername(), principal.email(), hash, principal.role);
+            return new AccountPrincipal(principal.id, principal.userId, principal.getUsername(), principal.email(), hash, principal.role);
         });
         this.authentication = new ProviderManager(provider);
     }
@@ -75,17 +78,23 @@ public class AccountSecurityService {
 
     static final class AccountPrincipal extends User {
         private final UUID id;
+        private final UUID userId;
         private final String email;
         private final String role;
 
-        AccountPrincipal(UUID id, String username, String email, String hash, String role) {
+        AccountPrincipal(UUID id, UUID userId, String username, String email, String hash, String role) {
             super(username, hash, true, true, true, true, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
             this.id = id;
+            this.userId = userId;
             this.email = email;
             this.role = role;
         }
 
         String email() { return email; }
+    }
+
+    public UUID authenticatedUserId(Authentication authentication) {
+        return ((AccountPrincipal) authentication.getPrincipal()).userId;
     }
 
     public String authenticatedEmail(Authentication authentication) {
@@ -117,7 +126,7 @@ public class AccountSecurityService {
         accounts.insertUserProfile(userId, username);
         var entity = new AccountEntity(accountId, userId, username, email, "ACTIVE", passwords.encode(password), role);
         accounts.save(entity);
-        var principal = new AccountPrincipal(accountId, username, email, entity.getPasswordHash(), "USER");
+        var principal = new AccountPrincipal(accountId, userId, username, email, entity.getPasswordHash(), "USER");
         return UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities());
     }
 }

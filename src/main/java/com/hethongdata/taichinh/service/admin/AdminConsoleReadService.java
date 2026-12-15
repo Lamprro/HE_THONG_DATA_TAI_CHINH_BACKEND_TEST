@@ -114,22 +114,13 @@ public class AdminConsoleReadService {
   }
 
   @Transactional
-  public ReviewReceipt reviewIssue(UUID id, String note, String username) {
+  public ReviewReceipt reviewIssue(UUID id, String note, UUID userId) {
     if (note == null || note.isBlank() || note.length() > 2000) {
       throw new IllegalArgumentException("A reason (1..2000) is required");
     }
-    UUID userId = requireAdminUserId(username);
     var result = validation.findForReview(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     result.recordReview(userId, note);
     return new ReviewReceipt(id, id, false);
-  }
-
-  public UUID requireAdminUserId(String username) {
-    var account = accounts.findTop2ByUsername(username);
-    if (account.size() != 1 || account.getFirst().getUserId() == null) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin account has no unique user profile");
-    }
-    return account.getFirst().getUserId();
   }
 
   public boolean databaseUp() {

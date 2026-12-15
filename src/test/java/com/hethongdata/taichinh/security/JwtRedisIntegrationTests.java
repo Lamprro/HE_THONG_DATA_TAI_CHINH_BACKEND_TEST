@@ -29,8 +29,8 @@ class JwtRedisIntegrationTests {
         var verifier = new JwtService(signingKey, redis);
         var account = UsernamePasswordAuthenticationToken.authenticated(
                 "operator", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
-        var token = tokens.issue(account, null);
-        var next = tokens.issue(account, null);
+        var token = tokens.issue(account, null, UUID.randomUUID());
+        var next = tokens.issue(account, null, UUID.randomUUID());
         var shortId = UUID.randomUUID().toString();
         var key = "financial:auth:revoked:" + token.getId();
         var shortKey = "financial:auth:revoked:" + shortId;

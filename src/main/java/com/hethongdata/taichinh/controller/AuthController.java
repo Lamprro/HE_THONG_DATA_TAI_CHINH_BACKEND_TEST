@@ -61,7 +61,7 @@ public class AuthController {
 
     private LoginResponse issueLogin(Authentication authentication) {
         String email = accounts.authenticatedEmail(authentication);
-        var token = tokens.issue(authentication, email);
+        var token = tokens.issue(authentication, email, accounts.authenticatedUserId(authentication));
         return new LoginResponse(token.getTokenValue(), "Bearer", token.getExpiresAt(), profile(authentication, email));
     }
 

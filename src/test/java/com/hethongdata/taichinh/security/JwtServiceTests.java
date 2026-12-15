@@ -50,11 +50,29 @@ class JwtServiceTests {
         return signed(audience, expires, true);
     }
 
+    @Test
+    void rejectsOldSessionsAndMissingOrMalformedProfileIds() {
+        var expiry = Instant.now().plusSeconds(60);
+        for (var invalid : List.of("invalid", "1-1-1-1-1", 123)) {
+            assertThatThrownBy(() -> service.decode(signed("financial-web", expiry, "3", invalid)))
+                    .isInstanceOf(JwtException.class);
+        }
+        assertThatThrownBy(() -> service.decode(signed("financial-web", expiry, "3", null)))
+                .isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> service.decode(signed("financial-web", expiry, "2", null)))
+                .isInstanceOf(JwtException.class);
+    }
+
     private String signed(String audience, Instant expires, boolean redisSession) {
+        return signed(audience, expires, redisSession ? "3" : null, java.util.UUID.randomUUID().toString());
+    }
+
+    private String signed(String audience, Instant expires, String version, Object userId) {
         var encoder = new NimbusJwtEncoder(new ImmutableSecret<>(new SecretKeySpec(FIXTURE_KEY, "HmacSHA256")));
         var claims = JwtClaimsSet.builder().issuer("financial-data-api").audience(List.of(audience))
                 .subject("fixture").id(java.util.UUID.randomUUID().toString()).issuedAt(Instant.now().minusSeconds(120)).expiresAt(expires);
-        if (redisSession) claims.claim("session_version", "2");
+        if (version != null) claims.claim("session_version", version);
+        if (userId != null) claims.claim("userId", userId);
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build())).getTokenValue();
     }
 }

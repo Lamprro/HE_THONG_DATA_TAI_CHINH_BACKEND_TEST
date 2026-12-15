@@ -447,12 +447,14 @@ class AdminCommandIsolatedIntegrationTests {
   @Test void accountLoginReadsTheDatabaseRoleAndPasswordHash() {
     var passwords = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
     db.update("insert into roles values (1,'ADMIN')");
-    db.update("insert into accounts (id,username,email,password_hash,role_id,status) values (?,?,?,?,1,'ACTIVE')",
-        UUID.randomUUID(), "fixture-operator", "fixture@example.test", passwords.encode("test-password"));
+    var userId = UUID.randomUUID();
+    db.update("insert into accounts (id,user_id,username,email,password_hash,role_id,status) values (?,?,?,?,?,1,'ACTIVE')",
+        UUID.randomUUID(), userId, "fixture-operator", "fixture@example.test", passwords.encode("test-password"));
     var accounts = new AccountSecurityService(context.getBean(AccountJpaRepository.class), passwords);
     var auth = accounts.authenticate("fixture-operator", "test-password");
     var tokens = new JwtService("", mock(StringRedisTemplate.class));
-    var jwt = tokens.decode(tokens.issue(auth, accounts.authenticatedEmail(auth)).getTokenValue());
+    var jwt = tokens.decode(tokens.issue(auth, accounts.authenticatedEmail(auth), accounts.authenticatedUserId(auth)).getTokenValue());
+    assertThat(JwtService.userId(jwt)).isEqualTo(userId);
     assertThat(jwt.getSubject()).isEqualTo("fixture-operator");
     assertThat(jwt.getClaimAsStringList("roles")).containsExactly("ROLE_ADMIN");
     assertThatThrownBy(() -> accounts.authenticate("fixture-operator", "wrong-password"))

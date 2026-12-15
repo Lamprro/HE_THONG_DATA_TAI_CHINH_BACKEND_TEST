@@ -1,3 +1,9 @@
+# 15/12/2026 — JWT userId cho thao tác rà soát
+
+Đăng nhập và đăng ký cấp JWT phiên 3 với userId từ accounts.user_id (users.id). Tài khoản thiếu liên kết hồ sơ không được đăng nhập. Sau triển khai cần đăng nhập lại vì token cũ bị từ chối. API ghi chú lỗi và duyệt version lấy UUID từ JWT đã xác thực. Quyền ADMIN, username trong sub và kiểm tra thu hồi Redis giữ nguyên. Watchlist vẫn kiểm tra tài khoản đang hoạt động và khóa theo accounts.id. Nếu thay đổi liên kết hồ sơ khi phiên còn hiệu lực, cần thu hồi phiên cũ.
+
+Maven verify ngoại tuyến theo bộ lọc unit-contract của .github/workflows/ci.yml đạt 294 test, bỏ qua 46, không lỗi. MockMvc dùng repository và Redis giả lập, gồm đăng ký, đăng nhập, từ chối USER, nguồn UUID của hai thao tác và kiểm tra không đọc lại tài khoản khi duyệt. Chưa xác minh tích hợp PostgreSQL, Redis thật hoặc triển khai. Không thay đổi schema.
+
 # 13/12/2026 - Admin record lookup
 
 AdminRecordsController exposes 25 fixed GET routes under /api/admin/records, each with its own typed filters. GET /api/admin/console/datasets returns metadata only (one catalog query). Use ingestion_run_id for raw payloads. The generic dataset route was removed. Deploy Java and the Admin path map together. Existing command and job history APIs are unchanged.

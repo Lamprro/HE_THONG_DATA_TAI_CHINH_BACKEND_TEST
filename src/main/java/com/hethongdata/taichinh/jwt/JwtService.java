@@ -26,7 +26,8 @@ public class JwtService implements JwtDecoder {
     private static final String ISSUER = "financial-data-api";
     private static final String AUDIENCE = "financial-web";
     private static final Duration LIFETIME = Duration.ofDays(1);
-    private static final String SESSION_VERSION = "2";
+    private static final String SESSION_VERSION = "3";
+    private static final String USER_ID = "userId";
     private static final String REVOKED_KEY = "financial:auth:revoked:";
 
     private final boolean persistentKey;
@@ -52,6 +53,7 @@ public class JwtService implements JwtDecoder {
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(ISSUER), new JwtAudienceValidator(AUDIENCE),
                 new JwtClaimValidator<String>("session_version", SESSION_VERSION::equals),
+                new JwtClaimValidator<Object>(USER_ID, JwtService::validUserId),
                 new JwtClaimValidator<Instant>("exp", expires -> expires != null),
                 new JwtClaimValidator<String>("sub", subject -> subject != null && !subject.isBlank())));
     }
@@ -60,12 +62,26 @@ public class JwtService implements JwtDecoder {
         return persistentKey;
     }
 
-    public Jwt issue(Authentication authentication, String email) {
+    private static boolean validUserId(Object claim) {
+        if (!(claim instanceof String value)) return false;
+        try {
+            return UUID.fromString(value).toString().equalsIgnoreCase(value);
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
+    public static UUID userId(Jwt jwt) {
+        return UUID.fromString(jwt.getClaimAsString(USER_ID));
+    }
+
+    public Jwt issue(Authentication authentication, String email, UUID userId) {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         var claims = JwtClaimsSet.builder().issuer(ISSUER).audience(List.of(AUDIENCE))
                 .subject(authentication.getName()).id(UUID.randomUUID().toString())
                 .issuedAt(now).notBefore(now).expiresAt(now.plus(LIFETIME))
                 .claim("session_version", SESSION_VERSION)
+                .claim(USER_ID, userId.toString())
                 .claim("roles", authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList());
         if (email != null && !email.isBlank()) claims.claim("email", email);
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build()));

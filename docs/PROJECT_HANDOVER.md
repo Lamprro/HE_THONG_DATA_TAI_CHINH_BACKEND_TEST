@@ -921,3 +921,7 @@ original audit fields. Model selection and the production training schedule are 
 
 ### 01/12/2026 — Bộ mô hình thị trường trên Admin
 Java chuyển các yêu cầu /api/admin/local-ai/market-suite tới Local AI qua kết nối nội bộ có xác thực. Nguồn mô hình là model_suite_20261023_v2, gồm tám tác vụ thuộc năm nhóm và một ensemble. Cổng xếp hạng vẫn có lịch sử riêng. Huấn luyện tạo gói nghiên cứu, quản trị viên chọn phiên bản thủ công. Đã chạy chín kiểm thử AdminConsoleHttpTests trên máy phát triển. Kiểm thử này không chứng nhận triển khai trên Linux.
+
+# 30/12/2026 - Java quality gate
+
+See `docs/BACKEND_QUALITY_GATE_20261230.md` for scoped Local AI publication integrity, bounded Python fetches, KBS/CafeF index capability, public OpenAPI/SDK parity, safe test evidence and limitations. The user's pre-existing DTO test change was preserved. No production deployment or business database mutation.

@@ -116,6 +116,21 @@ class ForecastPipelineIntegrationTests {
               "metric_definitions",
               "validation_rules",
               "market_prices")) s.execute("INSERT INTO " + t + " SELECT * FROM public." + t);
+      // Controlled SYNTHETIC observation times for the mock-LLM scenario fixture only.
+      // The copied FPT historical values are not asserted to have been available on these dates.
+      // All pre-October reference statements/items were observed on 1 October in this test scenario;
+      // actual publication timestamps remain unchanged. Never alter public/backup/source data.
+      if (!SCHEMA.matches("forecast_test_[a-f0-9]{32}")) throw new IllegalStateException("Unsafe test schema");
+      s.execute("UPDATE " + SCHEMA + ".financial_statements st"
+          + " SET created_at='2026-10-01T09:00:00+07:00'"
+          + " FROM " + SCHEMA + ".financial_periods p, " + SCHEMA + ".securities sec"
+          + " WHERE st.financial_period_id=p.id AND st.security_id=sec.id AND sec.symbol='FPT'"
+          + " AND p.end_date<='2026-09-30'");
+      s.execute("UPDATE " + SCHEMA + ".financial_statement_items i"
+          + " SET created_at='2026-10-01T09:00:00+07:00'"
+          + " FROM " + SCHEMA + ".financial_statements st, " + SCHEMA + ".financial_periods p, " + SCHEMA + ".securities sec"
+          + " WHERE i.financial_statement_id=st.id AND st.financial_period_id=p.id"
+          + " AND st.security_id=sec.id AND sec.symbol='FPT' AND p.end_date<='2026-09-30'");
       com.hethongdata.taichinh.support.IsolatedSchemaSupport.detachSequences(c,SCHEMA);
       s.execute("CREATE SEQUENCE test_metric_ids START 1000000");
       s.execute(

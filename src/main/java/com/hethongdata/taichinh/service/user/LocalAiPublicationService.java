@@ -4,7 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.repository.jpa.LocalAiPublicationRepository;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.IsoFields;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.data.domain.PageRequest;
@@ -64,14 +67,22 @@ public class LocalAiPublicationService {
     JsonNode project(String ticker, JsonNode source) {
         if (source == null || !"local_ai.suite.batch.output.v1".equals(source.path("schema").asText())
                 || !"FROZEN_SNAPSHOT_RESEARCH".equals(source.path("execution_mode").asText())
-                || source.path("results").size() != 1) throw invalid();
+                || !source.path("production_eligible").isBoolean() || source.path("production_eligible").asBoolean()
+                || !source.path("replace_llm").isBoolean() || source.path("replace_llm").asBoolean()
+                || !source.path("issued_after_origin").isBoolean() || !source.path("issued_after_origin").asBoolean()
+                || !source.path("results").isArray() || source.path("results").size() != 1) throw invalid();
         var record = source.path("results").path(0);
-        if (!ticker.equals(record.path("ticker").asText())) throw invalid();
+        if (!ticker.equals(record.path("ticker").asText()) || !record.path("predictions").isObject()) throw invalid();
         var out = json.createObjectNode();
         out.put("research", true);
+        LocalDate cutoff;
         try {
-            out.put("cutoff", LocalDate.parse(source.path("cutoff").asText()).toString());
-            out.put("issuedAt", Instant.parse(source.path("issued_at").asText()).toString());
+            if (!source.path("cutoff").asText().matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) throw invalid();
+            cutoff = LocalDate.parse(source.path("cutoff").asText());
+            Instant issued = Instant.parse(source.path("issued_at").asText());
+            if (issued.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().isBefore(cutoff)) throw invalid();
+            out.put("cutoff", cutoff.toString());
+            out.put("issuedAt", issued.toString());
         } catch (java.time.format.DateTimeParseException e) { throw invalid(); }
         var metrics = out.putArray("metrics");
         for (var task : List.of("direction_h1","direction_h2","direction_h3","direction_h4",
@@ -79,17 +90,33 @@ public class LocalAiPublicationService {
             var value = record.path("predictions").path(task);
             if (value.isMissingNode()) continue;
             String period = value.path("target_period").asText();
-            if (!period.matches("[0-9]{4}Q[1-4]") || !ticker.equals(value.path("ticker").asText())
+            int horizon = task.charAt(task.length() - 1) - '0';
+            LocalDate target = cutoff.plusMonths(3L * horizon);
+            String expectedPeriod = target.getYear() + "Q" + target.get(IsoFields.QUARTER_OF_YEAR);
+            if (!period.equals(expectedPeriod) || !ticker.equals(value.path("ticker").asText())
+                    || !value.path("horizon_quarters").isIntegralNumber() || !value.path("horizon_quarters").canConvertToInt()
+                    || value.path("horizon_quarters").asInt() != horizon
+                    || !("local_ai.suite." + task + ".v1.output").equals(value.path("schema").asText())
+                    || !task.equals(value.path("task").asText())
+                    || !value.path("production_eligible").isBoolean() || value.path("production_eligible").asBoolean()
+                    || !value.path("replace_llm").isBoolean() || value.path("replace_llm").asBoolean()
                     || !out.path("cutoff").equals(value.path("cutoff"))) throw invalid();
             var metric = metrics.addObject().put("task", task).put("period", period);
             if (task.startsWith("direction") || task.equals("ensemble_h1")) {
                 String direction = value.path("direction").asText();
                 if (!Set.of("UP", "NOT_UP").contains(direction)) throw invalid();
                 metric.put("direction", direction);
-                metric.put("score", number(value, "score_up"));
+                BigDecimal score = decimal(value, "score_up");
+                BigDecimal threshold = decimal(value, "threshold");
+                if (score.signum() < 0 || score.compareTo(BigDecimal.ONE) > 0
+                        || threshold.signum() < 0 || threshold.compareTo(BigDecimal.ONE) > 0
+                        || !direction.equals(score.compareTo(threshold) >= 0 ? "UP" : "NOT_UP")) throw invalid();
+                metric.put("score", score.toPlainString());
             } else if (task.equals("quantile_h1")) {
                 if (!"FRACTION".equals(value.path("return_unit").asText())) throw invalid();
-                for (String q : List.of("p10","p50","p90")) metric.put(q, number(value, "return_" + q));
+                BigDecimal p10 = decimal(value, "return_p10"), p50 = decimal(value, "return_p50"), p90 = decimal(value, "return_p90");
+                if (p10.compareTo(p50) > 0 || p50.compareTo(p90) > 0) throw invalid();
+                metric.put("p10", p10.toPlainString()).put("p50", p50.toPlainString()).put("p90", p90.toPlainString());
             } else {
                 String unit = switch (task) {
                     case "return_h1" -> "ADJUSTED_PRICE_RETURN_FRACTION";
@@ -105,9 +132,13 @@ public class LocalAiPublicationService {
     }
 
     private static String number(JsonNode source, String field) {
+        return decimal(source, field).toPlainString();
+    }
+
+    private static BigDecimal decimal(JsonNode source, String field) {
         var value = source.path(field);
         if (!value.isNumber() || !Double.isFinite(value.asDouble())) throw invalid();
-        return value.decimalValue().toPlainString();
+        return value.decimalValue();
     }
 
     private static ResponseStatusException invalid() {

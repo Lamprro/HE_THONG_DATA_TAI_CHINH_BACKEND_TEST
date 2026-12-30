@@ -11,12 +11,18 @@ import com.hethongdata.taichinh.repository.jpa.account.UserWatchlistItemJpaRepos
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -26,6 +32,14 @@ public class UserWatchlistService {
     public static final Duration GUEST_TTL = Duration.ofDays(GUEST_TTL_DAYS);
     public static final String GUEST_COOKIE_NAME = "financial_guest_watchlist";
     private static final String GUEST_REDIS_PREFIX = "financial:watchlist:guest:";
+    private static final Logger LOGGER = LoggerFactory.getLogger(UserWatchlistService.class);
+    // Delete only the exact JSON read before the DB merge, atomically on Redis.
+    private static final DefaultRedisScript<Long> DELETE_MERGED_GUEST = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) == ARGV[1] then
+                return redis.call('DEL', KEYS[1])
+            end
+            return 0
+            """, Long.class);
     private static final TypeReference<List<WatchlistItem>> ITEM_LIST_TYPE = new TypeReference<>() {};
 
     private final AccountJpaRepository accounts;
@@ -108,27 +122,80 @@ public class UserWatchlistService {
     }
 
     @Transactional
-    public WatchlistResponse mergeGuestIntoAccount(Authentication authentication, String guestCookie) {
+    public GuestMergeResult mergeGuestIntoAccount(Authentication authentication, String guestCookie) {
         AccountEntity account = lockAccountForUpdate(authentication);
         UUID guestId = parseUuid(guestCookie);
+        AtomicReference<GuestMergeStatus> status = new AtomicReference<>(GuestMergeStatus.COMPLETE);
         if (guestId != null) {
-            List<WatchlistItem> guestItems = loadGuestItems(guestId, false);
-            if (!guestItems.isEmpty()) {
-                long existingCount = items.countByAccountId(account.getId());
+            String guestKey = GUEST_REDIS_PREFIX + guestId;
+            String raw = redis.opsForValue().get(guestKey);
+            if (raw != null && (!TransactionSynchronizationManager.isActualTransactionActive()
+                    || !TransactionSynchronizationManager.isSynchronizationActive())) {
+                throw new IllegalStateException("Guest merge requires an active database transaction");
+            }
+            List<WatchlistItem> guestItems = decodeMergeSnapshot(raw);
+            // The account row is locked. Determine the entire missing set before any insert:
+            // capacity failure must leave both account and guest unchanged.
+            long existingCount = items.countByAccountId(account.getId());
+            List<WatchlistItem> missing = guestItems.stream()
+                    .filter(item -> items.findByAccountIdAndExchangeAndSymbol(
+                            account.getId(), item.exchange(), item.symbol()).isEmpty())
+                    .toList();
+            if (existingCount + missing.size() > MAX_ITEMS) {
+                status.set(GuestMergeStatus.CAPACITY_PENDING);
+            } else {
                 Instant now = Instant.now();
-                int added = 0;
-                for (WatchlistItem item : guestItems) {
-                    if (existingCount + added >= MAX_ITEMS) break;
-                    if (items.findByAccountIdAndExchangeAndSymbol(account.getId(), item.exchange(), item.symbol()).isEmpty()) {
-                        items.save(new UserWatchlistItemEntity(
-                                UUID.randomUUID(), account.getId(), item.symbol(), item.exchange(), item.companyName(), now.plusMillis(added)));
-                        added++;
-                    }
+                for (int i = 0; i < missing.size(); i++) {
+                    WatchlistItem item = missing.get(i);
+                    items.save(new UserWatchlistItemEntity(
+                            UUID.randomUUID(), account.getId(), item.symbol(), item.exchange(), item.companyName(), now.plusMillis(i)));
+                }
+                if (raw != null) {
+                    status.set(GuestMergeStatus.CLEANUP_PENDING);
+                    deleteGuestAfterCommit(guestKey, raw, status);
                 }
             }
-            redis.delete(GUEST_REDIS_PREFIX + guestId);
         }
-        return new WatchlistResponse("ACCOUNT", null, loadAccountItems(account.getId()));
+        return new GuestMergeResult(new WatchlistResponse("ACCOUNT", null, loadAccountItems(account.getId())), status);
+    }
+
+    private List<WatchlistItem> decodeMergeSnapshot(String raw) {
+        if (raw == null) return List.of();
+        try {
+            List<WatchlistItem> input = json.readValue(raw, ITEM_LIST_TYPE);
+            if (input == null || input.size() > MAX_ITEMS || input.stream().anyMatch(
+                    item -> item == null || item.symbol() == null || item.exchange() == null
+                    || item.symbol().isBlank() || item.exchange().isBlank())) {
+                throw new IllegalArgumentException("invalid guest snapshot");
+            }
+            return deduplicate(input);
+        } catch (Exception ex) {
+            // A malformed snapshot is not proof that there is nothing to migrate.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Guest watchlist could not be read; it has been retained.");
+        }
+    }
+
+    private void deleteGuestAfterCommit(String key, String observedRaw, AtomicReference<GuestMergeStatus> status) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    if (Long.valueOf(1L).equals(redis.execute(DELETE_MERGED_GUEST, List.of(key), observedRaw))) {
+                        status.set(GuestMergeStatus.COMPLETE);
+                    }
+                } catch (RuntimeException ex) {
+                    // PostgreSQL has already committed. Preserve the guest cookie and allow an idempotent retry.
+                    LOGGER.warn("Could not clean up the merged guest watchlist after commit; retry is available");
+                }
+            }
+        });
+    }
+
+    public enum GuestMergeStatus { COMPLETE, CLEANUP_PENDING, CAPACITY_PENDING }
+
+    /** Internal only: never serialize the status holder as a public watchlist DTO. */
+    public record GuestMergeResult(WatchlistResponse response, AtomicReference<GuestMergeStatus> cleanup) {
+        public GuestMergeStatus status() { return cleanup.get(); }
     }
 
     public WatchlistResponse getGuestWatchlist(String guestCookie) {
@@ -201,6 +268,11 @@ public class UserWatchlistService {
         if (refreshTtl) {
             redis.expire(key, GUEST_TTL);
         }
+        return decodeGuestItems(raw);
+    }
+
+    private List<WatchlistItem> decodeGuestItems(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
         try {
             return deduplicate(json.readValue(raw, ITEM_LIST_TYPE));
         } catch (Exception ex) {

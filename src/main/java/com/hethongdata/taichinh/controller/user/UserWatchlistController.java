@@ -101,7 +101,15 @@ public class UserWatchlistController {
         if (!watchlist.isAuthenticated(authentication)) {
             return ResponseEntity.status(401).cacheControl(CacheControl.noStore()).build();
         }
-        WatchlistResponse response = watchlist.mergeGuestIntoAccount(authentication, guestCookie);
+        var result = watchlist.mergeGuestIntoAccount(authentication, guestCookie);
+        // The service transaction (including afterCommit) has completed before this controller resumes.
+        if (result.status() != UserWatchlistService.GuestMergeStatus.COMPLETE) {
+            String reason = result.status() == UserWatchlistService.GuestMergeStatus.CAPACITY_PENDING
+                    ? "Merge not applied; account and guest lists are unchanged. Free space in the watchlist and retry."
+                    : "Account items saved; guest watchlist cleanup was not confirmed. Retry the merge.";
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, reason);
+        }
+        WatchlistResponse response = result.response();
         var builder = ResponseEntity.ok().cacheControl(CacheControl.noStore());
         if (guestCookie != null && !guestCookie.isBlank()) {
             builder.header(HttpHeaders.SET_COOKIE, buildGuestCookie("", Duration.ZERO, request).toString());

@@ -20,15 +20,17 @@ public interface ForecastContextQueryRepository extends JpaRepository<SecurityEn
 
   @Query(value = """
         SELECT i.id,s.statement_type,i.item_code,i.value*s.unit_scale AS amount,s.currency,p.start_date,p.end_date,
-            p.period_type,s.report_scope,s.forecast_available_at::text AS available_at,
-            s.forecast_availability_source AS availability_source,
+            p.period_type,s.report_scope,GREATEST(s.created_at,i.created_at,s.published_at)::text AS available_at,
+            CASE WHEN s.published_at IS NULL THEN 'OBSERVED_INGESTION' ELSE 'PUBLISHED_AT_AND_OBSERVED_INGESTION' END AS availability_source,
             s.period_basis,s.metadata_provenance::text
         FROM financial_statement_items i JOIN financial_statements s ON s.id=i.financial_statement_id
         JOIN financial_periods p ON p.id=s.financial_period_id
         WHERE s.company_id=:companyId AND s.security_id=:securityId AND s.is_current AND s.is_canonical
             AND s.currency='VND' AND s.unit_scale>0 AND i.unit='VND' AND i.value IS NOT NULL
-            AND p.end_date BETWEEN :start AND :asOfDate AND s.forecast_available_at<:cutoff
-            AND (NOT :strict OR (s.published_at IS NOT NULL AND s.created_at<:cutoff AND i.created_at<:cutoff))
+            AND p.end_date BETWEEN :start AND :asOfDate
+            AND s.created_at<:cutoff AND i.created_at<:cutoff
+            AND (s.published_at IS NULL OR s.published_at<:cutoff)
+            AND (NOT :strict OR s.published_at IS NOT NULL)
             AND p.period_type IN ('Q1','Q2','Q3','Q4')
             AND ((s.statement_type='INCOME_STATEMENT' AND i.item_code IN ('NET_PROFIT_AFTER_TAX','PRETAX_PROFIT'))
                 OR (s.statement_type='BALANCE_SHEET' AND i.item_code IN ('TOTAL_ASSETS','OWNERS_EQUITY',

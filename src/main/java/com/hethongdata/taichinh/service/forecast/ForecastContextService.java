@@ -119,9 +119,13 @@ public class ForecastContextService {
     }
     var limitations = new ArrayList<String>();
     var issues = new ArrayList<String>();
+    limitations.add("Statements use current canonical data; historical restatement vintages are not reconstructed."
+        + " This is not a point-in-time training or backtest dataset.");
     if (!strictStatementDates) limitations.add(
-        "Statements use current canonical data. Missing publication dates use ingestion time for recent periods"
-            + " or fiscal period end for older periods; this is not a point-in-time backtest dataset.");
+        "OBSERVED_PUBLICATION_MODE: Publication may be unknown; only statements and items recorded before the cutoff"
+            + " are included, and any known publication must also precede the cutoff. Observed ingestion is not"
+            + " proof of public release or historical availability before ingestion.");
+    else limitations.add("STRICT_PUBLICATION_MODE: Verified publication and observed statement/item ingestion must precede the cutoff.");
     if (points.stream().anyMatch(p -> "UNKNOWN".equals(p.scope())))
       limitations.add("Report scope UNKNOWN: consolidation cannot be assumed.");
     if (points.stream().filter(p->"INCOME_STATEMENT".equals(p.domain()))

@@ -34,7 +34,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
       "financial.llm.catalog.seed-enabled=false",
       "financial.llm.scheduler.enabled=false",
       "financial.ingestion.scheduler.enabled=false",
-      "financial.validation.scheduler.enabled=false"
+      "financial.validation.scheduler.enabled=false",
+      // Copied reference fixture uses conservative observed ingestion when publication is unknown.
+      "financial.forecast.statement.strict-publication=false"
     })
 @EnabledIfEnvironmentVariable(named = "LLM_TEST_DB", matches = "1")
 class ForecastPipelineIntegrationTests {
@@ -550,7 +552,7 @@ class ForecastPipelineIntegrationTests {
       var ctx=contexts.build(new ForecastRequest(request.securityId(),LocalDate.now(),1,request.targets(),false));
       var point=ctx.points().stream().filter(p->p.scope().equals("CONSOLIDATED") && p.code().equals("TOTAL_ASSETS")).findFirst().orElseThrow();
       assertThat(point.value()).isEqualByComparingTo("12000000");
-      assertThat(point.metadataProvenance().path("forecastAvailabilitySource").asText()).isEqualTo("PUBLISHED_AT");
+      assertThat(point.metadataProvenance().path("forecastAvailabilitySource").asText()).isEqualTo("PUBLISHED_AT_AND_OBSERVED_INGESTION");
     });
   }
 

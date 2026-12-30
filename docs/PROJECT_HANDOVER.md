@@ -925,3 +925,7 @@ Java chuyển các yêu cầu /api/admin/local-ai/market-suite tới Local AI qu
 # 30/12/2026 - Java quality gate
 
 See `docs/BACKEND_QUALITY_GATE_20261230.md` for scoped Local AI publication integrity, bounded Python fetches, KBS/CafeF index capability, public OpenAPI/SDK parity, safe test evidence and limitations. The user's pre-existing DTO test change was preserved. No production deployment or business database mutation.
+
+# 30/12/2026 - Conservative observed forecast chronology
+
+The original November stored `forecast_available_at` period-end fallback is historical metadata only, no longer used to select forecast statement inputs. Default observed availability requires statement and item ingestion before cutoff and any known publication before cutoff; strict publication mode additionally requires a known date. Both modes disclaim historical restatement reconstruction and point-in-time training/backtesting. This avoids hidden backdating without disabling current forecasts with unverified publication. Metric catalog reseeding matches calculator units for liabilities/assets and equity/assets (%); no value rewrite. See BACKEND_QUALITY_GATE_20261230.md for tests and limitations.

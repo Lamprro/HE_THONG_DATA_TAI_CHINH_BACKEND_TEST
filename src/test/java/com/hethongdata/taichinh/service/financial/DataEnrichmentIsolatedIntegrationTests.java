@@ -27,6 +27,7 @@ class DataEnrichmentIsolatedIntegrationTests {
     static JdbcTemplate admin,db;static TransactionTemplate tx;
     static org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean factory;
     static FinancialMetricJpaRepository metrics;
+    static com.hethongdata.taichinh.repository.jpa.forecast.ForecastContextQueryRepository forecastPoints;
     final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
     final DataVersionJpaRepository versions=mock(DataVersionJpaRepository.class);
     final RawPayloadJpaRepository raws=mock(RawPayloadJpaRepository.class);
@@ -58,6 +59,8 @@ class DataEnrichmentIsolatedIntegrationTests {
         var manager = org.springframework.orm.jpa.SharedEntityManagerCreator.createSharedEntityManager(emf);
         metrics = new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(manager)
                 .getRepository(FinancialMetricJpaRepository.class);
+        forecastPoints = new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(manager)
+                .getRepository(com.hethongdata.taichinh.repository.jpa.forecast.ForecastContextQueryRepository.class);
         assertThat(db.queryForObject("SELECT current_schema()",String.class)).isEqualTo(SCHEMA);
         db.update("INSERT INTO companies(id,company_code,legal_name) VALUES (?,?,?)",COMPANY,"FIXTURE","Isolated fixture company");
         db.update("INSERT INTO securities(id,company_id,symbol,exchange,security_type,currency) VALUES (?,?,?,'HOSE','STOCK','VND')",SECURITY,COMPANY,"FPT");
@@ -150,6 +153,35 @@ class DataEnrichmentIsolatedIntegrationTests {
         assertThat(db.queryForObject("SELECT count(*) FROM financial_metrics",Integer.class)).isZero();
     }
 
+    @Test void forecastAvailabilityNeverBackdatesUnknownPublicationOrLateIngestion() {
+        tx.executeWithoutResult(status -> {
+            try {
+                db.update("UPDATE financial_periods SET period_type='Q1',start_date='2016-01-01',end_date='2016-03-31' WHERE id=?", PERIOD);
+                statement("BALANCE_SHEET", Map.of("TOTAL_ASSETS", "100"));
+                db.update("UPDATE financial_statements SET published_at=NULL,created_at='2016-08-01T00:00:00+07:00',forecast_available_at='2016-03-31T00:00:00+07:00',forecast_availability_source='PERIOD_END'");
+                db.update("UPDATE financial_statement_items SET created_at='2016-08-01T00:00:00+07:00'");
+                assertThat(statementPoints(LocalDate.of(2016,4,15),false)).isEmpty();
+                assertThat(statementPoints(LocalDate.of(2016,8,1),false)).singleElement()
+                    .satisfies(row -> assertThat(row.get("availability_source")).isEqualTo("OBSERVED_INGESTION"));
+                assertThat(statementPoints(LocalDate.of(2016,8,1),true)).isEmpty();
+                db.update("UPDATE financial_statements SET published_at='2016-05-01T00:00:00+07:00',created_at='2016-05-02T00:00:00+07:00'");
+                db.update("UPDATE financial_statement_items SET created_at='2016-05-02T00:00:00+07:00'");
+                for (boolean strict : List.of(false,true)) {
+                    assertThat(statementPoints(LocalDate.of(2016,5,1),strict)).isEmpty();
+                    assertThat(statementPoints(LocalDate.of(2016,5,2),strict)).singleElement()
+                        .satisfies(row -> assertThat(row.get("availability_source")).isEqualTo("PUBLISHED_AT_AND_OBSERVED_INGESTION"));
+                }
+                db.update("UPDATE financial_statement_items SET created_at='2016-05-03T00:00:00+07:00'");
+                assertThat(statementPoints(LocalDate.of(2016,5,2),false)).isEmpty();
+                assertThat(statementPoints(LocalDate.of(2016,5,3),true)).hasSize(1);
+            } finally { status.setRollbackOnly(); }
+        });
+    }
+
+    private List<Map<String,Object>> statementPoints(LocalDate asOf, boolean strict) {
+        var cutoff = java.sql.Timestamp.from(asOf.plusDays(1).atStartOfDay(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant());
+        return forecastPoints.findStatementItemSourcePoints(COMPANY,SECURITY,asOf.minusYears(1),asOf,cutoff,strict);
+    }
     @Test void legacyCalculateJobUsesAuditedCanonicalWriterAndReplayKeepsHistory() {
         statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","100","LIABILITIES","60","OWNERS_EQUITY","40"));
         var actual=new HistoricalFinancialMetricService(metrics,new FinancialRatioCalculator(),json,new ChecksumService());

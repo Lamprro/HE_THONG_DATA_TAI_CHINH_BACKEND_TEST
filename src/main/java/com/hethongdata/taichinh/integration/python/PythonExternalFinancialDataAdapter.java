@@ -82,7 +82,14 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
                                     (httpRequest, httpResponse) -> {
                                         String contentType = httpResponse.getHeaders().getContentType() == null
                                                 ? "application/octet-stream" : httpResponse.getHeaders().getContentType().toString();
-                                        byte[] bytes = request.operation() == ExternalOperation.RAW_PROXY && com.hethongdata.taichinh.service.financial.OfficialFinancialSources.isProvider(request.provider()) ? httpResponse.getBody().readNBytes(25 * 1024 * 1024 + 1) : httpResponse.getBody().readAllBytes();
+                                        boolean officialDisclosure = request.operation() == ExternalOperation.RAW_PROXY
+                                                && com.hethongdata.taichinh.service.financial.OfficialFinancialSources.isProvider(request.provider());
+                                        int maxBytes = officialDisclosure ? 25 * 1024 * 1024 : 32 * 1024 * 1024;
+                                        if (httpResponse.getHeaders().getContentLength() > maxBytes)
+                                            throw new ExternalFetchException(ExternalErrorCategory.PROTOCOL, httpResponse.getStatusCode().value(), "Upstream response exceeds configured safety limit");
+                                        byte[] bytes = httpResponse.getBody().readNBytes(maxBytes + 1);
+                                        if (bytes.length > maxBytes)
+                                            throw new ExternalFetchException(ExternalErrorCategory.PROTOCOL, httpResponse.getStatusCode().value(), "Upstream response exceeds configured safety limit");
                                         String encoding = httpResponse.getHeaders().getFirst("Content-Encoding");
                                         if (request.operation() == ExternalOperation.RAW_PROXY && com.hethongdata.taichinh.service.financial.OfficialFinancialSources.isProvider(request.provider())
                                                 && encoding != null && !encoding.equalsIgnoreCase("identity")) {
@@ -249,8 +256,8 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
             throw new IllegalArgumentException(
                     "Index APIs support vnstock, kbs or cafef.");
         }
-        if ("cafef".equals(provider) && !"ohlcv".equals(dataset))
-            throw new IllegalArgumentException("CafeF index adapter supports only OHLCV.");
+        if (("cafef".equals(provider) || "kbs".equals(provider)) && !"ohlcv".equals(dataset))
+            throw new IllegalArgumentException(provider + " index adapter supports only OHLCV.");
         String path = "/api/v1/" + provider + "/indices";
         if (indexCode != null) path += "/" + indexCode;
         return dataset == null ? path : path + "/" + dataset;

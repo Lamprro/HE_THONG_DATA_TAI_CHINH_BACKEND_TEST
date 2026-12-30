@@ -17,3 +17,9 @@ void api.company(12);
 void api.financials('FPT', {});
 // @ts-expect-error The public client has no training/admin execution operation.
 void api.execute({ modelId: 'npat_h2' });
+
+async function publishedForecasts() {
+  const result = await api.localForecasts('FPT', { exchange: 'HOSE' });
+  return result.items;
+}
+void publishedForecasts;

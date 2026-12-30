@@ -30,6 +30,7 @@ class UserApiMvcTests {
     @Bean UserFinancialController financialController(){return new UserFinancialController(financial());}
     @Bean UserNewsService news(){return mock(UserNewsService.class);}
     @Bean UserAnalysisController analysisController(){return new UserAnalysisController(news(), mock(LocalAiPublicationService.class));}
+    @Bean UserWatchlistController watchlistController(){return new UserWatchlistController(mock(UserWatchlistService.class));}
     @Bean ApiExceptionHandler errors() {return new ApiExceptionHandler();}
     @Bean com.hethongdata.taichinh.controller.user.UserContractController contract(org.springframework.beans.factory.ObjectProvider<org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping> routes){return new com.hethongdata.taichinh.controller.user.UserContractController(routes);}
     @Bean ObjectMapper securityJson() { return new ObjectMapper().findAndRegisterModules(); }
@@ -90,6 +91,7 @@ class UserApiMvcTests {
       var json=new ObjectMapper().readTree(body);org.assertj.core.api.Assertions.assertThat(body).doesNotContain("/api/admin","fixture-token");
       org.assertj.core.api.Assertions.assertThat(json.path("paths").path("/api/v1/securities/{symbol}/financials").path("get").path("parameters").toString()).contains("codes","required\":true");
       org.assertj.core.api.Assertions.assertThat(json.path("paths").path("/api/v1/securities").has("post")).isFalse();
+      org.assertj.core.api.Assertions.assertThat(json.path("paths").has("/api/v1/watchlist")).isFalse();
       var params=json.path("paths").path("/api/v1/securities/{symbol}/prices/{id}/lineage").path("get").path("parameters");
       org.assertj.core.api.Assertions.assertThat(params.toString()).contains("9223372036854775807","preserve as string");
     }

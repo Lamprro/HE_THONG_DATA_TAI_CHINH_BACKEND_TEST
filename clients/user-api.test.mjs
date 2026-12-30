@@ -39,3 +39,24 @@ test('caller cancellation and timeout abort GET without retries', async () => {
   const controller = new AbortController(); controller.abort();
   await assert.rejects(client.securities({}, { signal: controller.signal }), error => error.kind === 'ABORTED');
 });
+
+test('SDK operations match the checked-in public contract and expose published Local AI forecasts', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const snapshot = JSON.parse(await readFile(new URL('../src/test/resources/contracts/user-api.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.values(userOperations).map(path => '/api/v1' + path).sort(), Object.keys(snapshot.paths).sort());
+  for (const path of Object.values(snapshot.paths)) assert.ok(path.get.responses['503']);
+  const client = createUserApi({ baseUrl: 'https://example.invalid', fetch: async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/v1/securities/FPT/local-ai-forecasts');
+    assert.equal(options.credentials, 'omit');
+    return new Response(JSON.stringify({ items: [{ research: true }], total: 1 }));
+  }});
+  assert.equal((await client.localForecasts('FPT')).items[0].research, true);
+});
+
+test('database timeout and validation error preserve structured fields', async () => {
+  let response = new Response(JSON.stringify({ category: 'DB_TIMEOUT', code: 'DB_TIMEOUT', message: 'retry', field: null }), { status: 503 });
+  const client = createUserApi({ baseUrl: 'https://example.invalid', fetch: async () => response });
+  await assert.rejects(client.securities(), error => error.kind === 'DB_TIMEOUT' && error.status === 503 && error.code === 'DB_TIMEOUT' && error.field === null);
+  response = new Response(JSON.stringify({ category: 'VALIDATION', code: 'INVALID_PARAMETER', field: 'page' }), { status: 400 });
+  await assert.rejects(client.securities(), error => error.kind === 'HTTP' && error.status === 400 && error.code === 'INVALID_PARAMETER' && error.category === 'VALIDATION' && error.field === 'page');
+});

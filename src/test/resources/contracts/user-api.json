@@ -79,6 +79,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -211,6 +221,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -296,6 +316,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -411,6 +441,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -543,6 +583,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -691,6 +741,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -799,6 +859,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -948,6 +1018,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1023,6 +1103,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -1123,6 +1213,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -1320,6 +1420,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1428,6 +1538,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -1592,6 +1712,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1677,6 +1807,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -1779,6 +1919,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1842,6 +1992,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -1989,6 +2149,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2114,6 +2284,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2213,6 +2393,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2305,6 +2495,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -2473,6 +2673,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2578,6 +2788,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -2727,6 +2947,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -2907,6 +3137,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3015,6 +3255,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3107,6 +3357,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -3209,6 +3469,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -3374,6 +3644,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3483,6 +3763,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3575,6 +3865,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -3706,6 +4006,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -3862,6 +4172,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3995,6 +4315,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -4167,6 +4497,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -4275,6 +4615,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -4376,6 +4726,16 @@
           },
           "500": {
             "description": "Internal error; source details are not exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database query timed out (DB_TIMEOUT); retry or reduce page size",
             "content": {
               "application/json": {
                 "schema": {

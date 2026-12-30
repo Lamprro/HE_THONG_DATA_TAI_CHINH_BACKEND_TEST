@@ -55,9 +55,11 @@ export interface UserApi {
   foreignTrades: SecurityList<Projection>; referenceObservations: SecurityList<Projection>;
   analysisAvailability(query?: Query, options?: RequestOptions): Promise<Data<AnalysisAvailability>>;
   overview: DetailCall<Overview>;
+  localForecasts: SecurityList<Projection>;
   contract(query?: Query, options?: RequestOptions): Promise<Projection>;
 }
-export type ErrorKind = 'HTTP' | 'NETWORK' | 'TIMEOUT' | 'ABORTED' | 'INVALID_RESPONSE';
-export class UserApiError extends Error { constructor(message: string, kind: ErrorKind, status?: number); kind: ErrorKind; status?: number }
+export type ErrorKind = 'HTTP' | 'NETWORK' | 'TIMEOUT' | 'ABORTED' | 'INVALID_RESPONSE' | 'DB_TIMEOUT';
+export interface ApiErrorDetails { code?: string; category?: string; field?: string | null }
+export class UserApiError extends Error { constructor(message: string, kind: ErrorKind, status?: number, details?: ApiErrorDetails); kind: ErrorKind; status?: number; code?: string; category?: string; field?: string | null }
 export const userOperations: Readonly<Record<keyof UserApi, string>>;
 export function createUserApi(options: { baseUrl: string; fetch?: typeof fetch; timeoutMs?: number }): Readonly<UserApi>;

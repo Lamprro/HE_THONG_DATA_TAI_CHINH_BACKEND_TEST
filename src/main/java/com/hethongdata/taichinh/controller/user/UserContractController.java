@@ -9,7 +9,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-/** The public contract follows registered user GET handlers, never the admin catalog. */
+/** Credentialless public data contract; excludes account/guest watchlist and admin APIs. */
 @RestController
 public class UserContractController {
   /** Keep public SDK operation IDs stable when moving a handler between domain controllers. */
@@ -23,7 +23,7 @@ public class UserContractController {
     routes.getObject().getHandlerMethods().forEach((mapping,handler)->{
       if(!handler.getBeanType().getPackageName().equals(UserContractController.class.getPackageName())||!mapping.getMethodsCondition().getMethods().contains(RequestMethod.GET))return;
       for(String path:mapping.getPatternValues()) {
-        if(!path.startsWith("/api/v1/"))continue;
+        if(!path.startsWith("/api/v1/") || path.equals("/api/v1/watchlist") || path.startsWith("/api/v1/watchlist/"))continue;
         var parameters=new ArrayList<Map<String,Object>>();
         for(var parameter:handler.getMethod().getParameters()) {
           var query=parameter.getAnnotation(RequestParam.class);var variable=parameter.getAnnotation(PathVariable.class);if(query==null&&variable==null)continue;
@@ -37,13 +37,14 @@ public class UserContractController {
         responses.put("200",Map.of(
             "description","Stored public projection; business decimals and long database IDs use strings; unknown values remain null.",
             "content",Map.of("application/json",Map.of("schema",schema(handler.getMethod().getGenericReturnType())))));
-        for(String status:List.of("400","404","409","422","500")) {
+        for(String status:List.of("400","404","409","422","500","503")) {
           responses.put(status,Map.of(
               "description",switch(status){
                 case "400"->"Invalid or missing parameter";
                 case "404"->"Unknown or unpublished resource";
                 case "409"->"Ambiguous listing or canonical data";
                 case "422"->"Result exceeds a documented display limit";
+                case "503"->"Database query timed out (DB_TIMEOUT); retry or reduce page size";
                 default->"Internal error; source details are not exposed";
               },
               "content",Map.of("application/json",Map.of("schema",Map.of("$ref","#/components/schemas/ApiError")))));

@@ -72,3 +72,9 @@ chrome) và `USER_API_BROWSER_PORT` tùy chỉnh môi trường nghiệm thu. Kh
 browser hoặc tạo hosting. Browser test yêu cầu dữ liệu thật FPT/HOSE, báo cáo có
 item; kiểm UUID, financial matrix, lineage, lỗi 400 và phủ client của
 toàn bộ OpenAPI. Đây là integration harness, chưa thay cho nghiệm thu UI user đầy đủ.
+
+## 30/12/2026: canonical SDK update
+
+`localForecasts(symbol, query?, options?)` returns published research forecasts as a Page. `UserApiError` retains structured `code`, `category`, `field` when an HTTP JSON response supplies them. A 503 response with category `DB_TIMEOUT` has kind `DB_TIMEOUT`, distinct from the local request `TIMEOUT`. The canonical SDK default remains 8000ms; clients can configure a different timeout. All requests still omit credentials and do not execute models or send writes. Six mock Node tests cover the checked-in public route mapping, precision and errors.
+
+The public OpenAPI/SDK covers credentialless data GET routes only. The account/guest watchlist API is separate and retains its JWT/cookie semantics; `/api/v1/watchlist` is deliberately not part of this SDK contract.

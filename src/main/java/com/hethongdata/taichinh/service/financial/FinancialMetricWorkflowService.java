@@ -136,8 +136,8 @@ public class FinancialMetricWorkflowService {
                 d("CURRENT_RATIO", "Current ratio", "LIQUIDITY", "Current assets over short term liabilities", "CURRENT_ASSETS / SHORT_TERM_LIABILITIES", "x", true),
                 d("CASH_RATIO", "Cash ratio", "LIQUIDITY", "Cash and equivalents over short term liabilities", "CASH_AND_CASH_EQUIVALENTS / SHORT_TERM_LIABILITIES", "x", true),
                 d("LIABILITIES_TO_EQUITY", "Liabilities to equity", "LEVERAGE", "Liabilities over owners equity", "LIABILITIES / OWNERS_EQUITY", "x", false),
-                d("LIABILITIES_TO_ASSETS", "Liabilities to assets", "LEVERAGE", "Liabilities over total assets", "LIABILITIES / TOTAL_ASSETS", "x", false),
-                d("EQUITY_TO_ASSETS", "Equity to assets", "LEVERAGE", "Owners equity over total assets", "OWNERS_EQUITY / TOTAL_ASSETS", "x", true),
+                d("LIABILITIES_TO_ASSETS", "Liabilities to assets", "LEVERAGE", "Liabilities over total assets", "LIABILITIES / TOTAL_ASSETS * 100", "%", false),
+                d("EQUITY_TO_ASSETS", "Equity to assets", "LEVERAGE", "Owners equity over total assets", "OWNERS_EQUITY / TOTAL_ASSETS * 100", "%", true),
                 d("OPERATING_CASH_FLOW_MARGIN", "Operating cash flow margin", "QUALITY", "Operating cash flow over net sales", "NET_CASHFLOW_FROM_OPERATING_ACTIVITIES / NET_SALES * 100", "%", true),
                 d("CASH_FLOW_TO_NET_PROFIT", "Cash flow to net profit", "QUALITY", "Operating cash flow over net profit", "NET_CASHFLOW_FROM_OPERATING_ACTIVITIES / NET_PROFIT_AFTER_TAX", "x", true));
     }

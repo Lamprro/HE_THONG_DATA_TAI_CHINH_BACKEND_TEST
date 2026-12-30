@@ -110,6 +110,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
         LEFT JOIN DataSourceEntity s on s.id = m.dataSourceId
         WHERE m.companyId = :company
           AND m.isCanonical
+          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
+              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
+                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
+                    AND sourceStatement.companyId = m.companyId
+                    AND sourceStatement.financialPeriodId = m.financialPeriodId
+                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
           AND m.qualityStatus in ('VALID', 'WARNING')
           AND ((m.dataVersionId is null
                   AND m.isDerived) or exists(select 1
@@ -130,6 +136,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
         LEFT JOIN DataSourceEntity s on s.id = m.dataSourceId
         WHERE m.companyId = :company
           AND m.isCanonical
+          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
+              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
+                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
+                    AND sourceStatement.companyId = m.companyId
+                    AND sourceStatement.financialPeriodId = m.financialPeriodId
+                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
           AND m.qualityStatus in ('VALID', 'WARNING')
           AND ((m.dataVersionId is null
                   AND m.isDerived) or exists(select 1
@@ -295,6 +307,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
         WHERE m.id = :id
           AND m.companyId = :company
           AND m.isCanonical
+          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
+              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
+                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
+                    AND sourceStatement.companyId = m.companyId
+                    AND sourceStatement.financialPeriodId = m.financialPeriodId
+                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
           AND m.qualityStatus in ('VALID', 'WARNING')
           AND ((m.dataVersionId is null
                   AND m.isDerived) or v.status = 'ACTIVATED')
@@ -337,6 +355,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id
               AND m.isCanonical
+          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
+              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
+                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
+                    AND sourceStatement.companyId = m.companyId
+                    AND sourceStatement.financialPeriodId = m.financialPeriodId
+                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
               AND m.qualityStatus in ('VALID', 'WARNING')
               AND m.isDerived = :derived
               AND m.asOfDate <= :asOf
@@ -374,6 +398,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id
               AND m.isCanonical
+          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
+              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
+                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
+                    AND sourceStatement.companyId = m.companyId
+                    AND sourceStatement.financialPeriodId = m.financialPeriodId
+                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
               AND m.qualityStatus in ('VALID', 'WARNING')
               AND m.isDerived = :derived
               AND m.asOfDate <= :asOf
@@ -435,6 +465,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id
               AND m.isCanonical
+          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
+              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
+                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
+                    AND sourceStatement.companyId = m.companyId
+                    AND sourceStatement.financialPeriodId = m.financialPeriodId
+                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
               AND m.qualityStatus in ('VALID', 'WARNING')
               AND m.isDerived = :derived
               AND m.asOfDate <= :asOf

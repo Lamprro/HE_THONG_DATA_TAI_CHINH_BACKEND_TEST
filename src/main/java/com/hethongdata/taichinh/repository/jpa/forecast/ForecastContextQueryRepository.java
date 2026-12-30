@@ -54,6 +54,12 @@ public interface ForecastContextQueryRepository extends JpaRepository<SecurityEn
         SELECT m.id,d.code,m.value,d.unit,m.as_of_date,m.created_at::text
         FROM financial_metrics m JOIN metric_definitions d ON d.id=m.metric_definition_id
         WHERE m.company_id=:companyId AND m.security_id=:securityId AND m.is_canonical AND m.quality_status='VALID'
+         AND (m.calculation_version IS NULL OR m.calculation_version <> 'historical-actual-ratios-v1'
+             OR EXISTS (SELECT 1 FROM financial_statements source_statement
+                 WHERE source_statement.id::text = m.input_snapshot->>'statementId'
+                   AND source_statement.company_id = m.company_id
+                   AND source_statement.financial_period_id = m.financial_period_id
+                   AND source_statement.is_current AND source_statement.is_canonical))
             AND m.value IS NOT NULL AND m.as_of_date BETWEEN :startDate AND :endDate AND m.created_at<:cutoff
         ORDER BY m.as_of_date DESC,d.code,m.id LIMIT 100
         """, nativeQuery = true)

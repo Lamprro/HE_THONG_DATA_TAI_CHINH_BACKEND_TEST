@@ -47,6 +47,9 @@ public class FinancialMetricEntity {
     @Column(name = "value_text")
     private String valueText;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "input_snapshot", columnDefinition = "jsonb")
+    private com.fasterxml.jackson.databind.JsonNode inputSnapshot;
     @Column(name = "calculation_version")
     private String calculationVersion;
 

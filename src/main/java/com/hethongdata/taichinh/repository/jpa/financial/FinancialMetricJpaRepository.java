@@ -62,7 +62,14 @@ public interface FinancialMetricJpaRepository extends JpaRepository<FinancialSta
          coalesce(r.fetched_at,m.created_at) DESC,m.created_at DESC,m.id) AS position
          FROM financial_metrics m LEFT JOIN data_sources d ON d.id=m.data_source_id
          LEFT JOIN raw_payloads r ON r.id=m.raw_payload_id
-         WHERE m.company_id=:company AND m.quality_status='VALID' AND EXISTS
+         WHERE m.company_id=:company AND m.quality_status='VALID'
+         AND (m.calculation_version IS NULL OR m.calculation_version <> 'historical-actual-ratios-v1'
+             OR EXISTS (SELECT 1 FROM financial_statements source_statement
+                 WHERE source_statement.id::text = m.input_snapshot->>'statementId'
+                   AND source_statement.company_id = m.company_id
+                   AND source_statement.financial_period_id = m.financial_period_id
+                   AND source_statement.is_current AND source_statement.is_canonical))
+         AND EXISTS
          (SELECT 1 FROM financial_metrics incoming WHERE incoming.raw_payload_id=:incomingRaw
           AND incoming.metric_definition_id=m.metric_definition_id AND incoming.as_of_date=m.as_of_date)
         )
@@ -81,6 +88,12 @@ public interface FinancialMetricJpaRepository extends JpaRepository<FinancialSta
         SELECT m.id FROM financial_metrics m LEFT JOIN data_sources d ON d.id=m.data_source_id
         LEFT JOIN raw_payloads r ON r.id=m.raw_payload_id
         WHERE m.company_id=:company AND m.metric_definition_id=:definition AND m.as_of_date=:date AND m.quality_status='VALID'
+         AND (m.calculation_version IS NULL OR m.calculation_version <> 'historical-actual-ratios-v1'
+             OR EXISTS (SELECT 1 FROM financial_statements source_statement
+                 WHERE source_statement.id::text = m.input_snapshot->>'statementId'
+                   AND source_statement.company_id = m.company_id
+                   AND source_statement.financial_period_id = m.financial_period_id
+                   AND source_statement.is_current AND source_statement.is_canonical))
         ORDER BY d.is_official DESC NULLS LAST,d.priority ASC NULLS LAST,d.id ASC NULLS LAST,
             coalesce(r.fetched_at,m.created_at) DESC,m.created_at DESC,m.id LIMIT 1
         """, nativeQuery = true)

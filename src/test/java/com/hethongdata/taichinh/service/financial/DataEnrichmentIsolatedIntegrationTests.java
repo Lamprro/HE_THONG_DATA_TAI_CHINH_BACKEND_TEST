@@ -28,6 +28,7 @@ class DataEnrichmentIsolatedIntegrationTests {
     static org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean factory;
     static FinancialMetricJpaRepository metrics;
     static com.hethongdata.taichinh.repository.jpa.forecast.ForecastContextQueryRepository forecastPoints;
+    static com.hethongdata.taichinh.repository.jpa.user.UserFinancialQueryRepository publicFinancial;
     final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
     final DataVersionJpaRepository versions=mock(DataVersionJpaRepository.class);
     final RawPayloadJpaRepository raws=mock(RawPayloadJpaRepository.class);
@@ -41,8 +42,8 @@ class DataEnrichmentIsolatedIntegrationTests {
         admin.execute("CREATE SCHEMA "+SCHEMA);
         for(String t:List.of("companies","securities","metric_definitions","financial_metrics","financial_periods","financial_statements","financial_statement_items","data_sources"))
             admin.execute("CREATE TABLE "+SCHEMA+"."+t+" (LIKE public."+t+" INCLUDING ALL)");
-        admin.execute("CREATE TABLE "+SCHEMA+".raw_payloads(id uuid primary key,fetched_at timestamptz not null,ingestion_run_id uuid)");
-        admin.execute("CREATE TABLE "+SCHEMA+".data_versions(id uuid primary key,ingestion_run_id uuid,data_domain text,status text)");
+        admin.execute("CREATE TABLE "+SCHEMA+".raw_payloads(id uuid primary key,fetched_at timestamptz not null,ingestion_run_id uuid,source_url text)");
+        admin.execute("CREATE TABLE "+SCHEMA+".data_versions(id uuid primary key,ingestion_run_id uuid,data_domain text,status text,activated_at timestamptz)");
         // Fixture IDs are explicit; no copied public sequence default is invoked.
         admin.execute("INSERT INTO "+SCHEMA+".metric_definitions SELECT * FROM public.metric_definitions");
         String scoped=url.contains("currentSchema=")?url.replaceAll("currentSchema=[^&]+","currentSchema="+SCHEMA)
@@ -61,6 +62,8 @@ class DataEnrichmentIsolatedIntegrationTests {
                 .getRepository(FinancialMetricJpaRepository.class);
         forecastPoints = new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(manager)
                 .getRepository(com.hethongdata.taichinh.repository.jpa.forecast.ForecastContextQueryRepository.class);
+        publicFinancial = new org.springframework.data.jpa.repository.support.JpaRepositoryFactory(manager)
+                .getRepository(com.hethongdata.taichinh.repository.jpa.user.UserFinancialQueryRepository.class);
         assertThat(db.queryForObject("SELECT current_schema()",String.class)).isEqualTo(SCHEMA);
         db.update("INSERT INTO companies(id,company_code,legal_name) VALUES (?,?,?)",COMPANY,"FIXTURE","Isolated fixture company");
         db.update("INSERT INTO securities(id,company_id,symbol,exchange,security_type,currency) VALUES (?,?,?,'HOSE','STOCK','VND')",SECURITY,COMPANY,"FPT");
@@ -129,8 +132,8 @@ class DataEnrichmentIsolatedIntegrationTests {
     }
     void statement(String type,Map<String,String> values) {
         UUID id=UUID.randomUUID(),raw=UUID.randomUUID(),run=UUID.randomUUID(),version=UUID.randomUUID();
-        db.update("INSERT INTO raw_payloads VALUES (?,now(),?)",raw,run);
-        db.update("INSERT INTO data_versions VALUES (?,?,'FINANCIAL_STATEMENT','ACTIVATED')",version,run);
+        db.update("INSERT INTO raw_payloads(id,fetched_at,ingestion_run_id) VALUES (?,now(),?)",raw,run);
+        db.update("INSERT INTO data_versions(id,ingestion_run_id,data_domain,status) VALUES (?,?,'FINANCIAL_STATEMENT','ACTIVATED')",version,run);
         db.update("INSERT INTO financial_statements(id,company_id,security_id,financial_period_id,statement_type,report_scope,currency,unit_scale,data_source_id,raw_payload_id,data_version_id,is_current,is_canonical) VALUES (?,?,?,?,?,'UNKNOWN','VND',1,11,?,?,true,true)",id,COMPANY,SECURITY,PERIOD,type,raw,version);
         for(var e:values.entrySet())db.update("INSERT INTO financial_statement_items(id,financial_statement_id,item_code,item_name,value,unit) VALUES (?,?,?,?,?,'VND')",UUID.randomUUID(),id,e.getKey(),e.getKey(),new java.math.BigDecimal(e.getValue()));
     }
@@ -143,6 +146,81 @@ class DataEnrichmentIsolatedIntegrationTests {
         assertThat(tx.execute(s->service.calculate(req)).unchanged()).isEqualTo(8);
         assertThat(db.queryForObject("SELECT count(*) FROM financial_metrics WHERE is_canonical AND quality_status='VALID' AND input_snapshot->'inputs' IS NOT NULL",Integer.class)).isEqualTo(8);
         assertThat(db.queryForObject("SELECT m.value FROM financial_metrics m JOIN metric_definitions d ON d.id=m.metric_definition_id WHERE d.code='NET_MARGIN'",java.math.BigDecimal.class)).isEqualByComparingTo("5");
+    }
+    /** Actual public metric repository must not expose a derived value from a superseded statement. */
+    @Test void restatementWithZeroDenominatorHidesStaleRatioWithoutOverwritingHistory() {
+        var service=new HistoricalFinancialMetricService(metrics,new FinancialRatioCalculator(),json,new ChecksumService());
+        var req=new HistoricalFinancialMetricService.Request("FPT",LocalDate.of(2016,1,1),LocalDate.of(2016,12,31));
+        var date=LocalDate.of(2016,6,30);
+
+        statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","100","LIABILITIES","60","OWNERS_EQUITY","40"));
+        UUID statementA=db.queryForObject("SELECT id FROM financial_statements WHERE is_current AND is_canonical",UUID.class);
+        tx.execute(s->service.calculate(req));
+        var before=tx.execute(s->publicFinancial.queryMetrics(COMPANY,false,
+            List.of("LIABILITIES_TO_EQUITY"),true,"Q2",date,date,org.springframework.data.domain.PageRequest.of(0,20)));
+        assertThat(before.getContent()).singleElement().satisfies(row -> {
+            assertThat((java.math.BigDecimal)row.get("value")).isEqualByComparingTo("1.5");
+            assertThat(row.get("unit")).isEqualTo("x");
+        });
+        UUID metricA=(UUID)before.getContent().getFirst().get("id");
+        UUID providerRaw=UUID.randomUUID(), providerRun=UUID.randomUUID(), providerVersion=UUID.randomUUID();
+        db.update("INSERT INTO raw_payloads(id,fetched_at,ingestion_run_id) VALUES (?,now(),?)",providerRaw,providerRun);
+        db.update("INSERT INTO data_versions(id,ingestion_run_id,data_domain,status) VALUES (?,?,'FINANCIAL_METRIC','ACTIVATED')",providerVersion,providerRun);
+        tx.executeWithoutResult(s -> {
+            Long definition=metrics.findMetricDefinitionIdByCode("PRICE_TO_EARNINGS");
+            assertThat(metrics.insertProviderRatio(COMPANY,SECURITY,definition,date,
+                new java.math.BigDecimal("12"),11L,providerRaw,providerVersion,"{}",new ChecksumService().sha256(UUID.randomUUID().toString()))).isEqualTo(1);
+            metrics.reconcileBatch(COMPANY,providerRaw);
+        });
+
+        // A version can legitimately remain ACTIVATED for other statements in the same batch.
+        // Only the statement revision itself is superseded, as in FinancialStatementEntity.supersede.
+        db.update("UPDATE financial_statements SET is_current=false,is_canonical=false,effective_to=now() WHERE id=?",statementA);
+        statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","100","LIABILITIES","80","OWNERS_EQUITY","0"));
+        UUID statementB=db.queryForObject("SELECT id FROM financial_statements WHERE is_current AND is_canonical",UUID.class);
+        assertThat(db.queryForObject("SELECT status FROM data_versions v JOIN financial_statements s ON s.data_version_id=v.id WHERE s.id=?",String.class,statementA)).isEqualTo("ACTIVATED");
+        tx.execute(s->service.calculate(req));
+
+        // A historical value and its input snapshot must remain intact, but no longer appear
+        // as the current public ratio when B has no valid positive denominator.
+        assertThat(db.queryForObject("SELECT value FROM financial_metrics WHERE id=?",java.math.BigDecimal.class,metricA)).isEqualByComparingTo("1.5");
+        assertThat(db.queryForObject("SELECT input_snapshot->>'statementId' FROM financial_metrics WHERE id=?",String.class,metricA)).isEqualTo(statementA.toString());
+        var afterInvalid=tx.execute(s->publicFinancial.queryMetrics(COMPANY,false,
+            List.of("LIABILITIES_TO_EQUITY"),true,"Q2",date,date,org.springframework.data.domain.PageRequest.of(0,20)));
+        assertThat(afterInvalid.getContent()).as("zero denominator on current revision must not display A as current").isEmpty();
+        var hiddenLineage=tx.execute(s->publicFinancial.findMetricLineage(metricA,COMPANY));
+        assertThat(hiddenLineage).isNullOrEmpty();
+        var comparison=tx.execute(s->publicFinancial.findSecurityMetricRows(List.of(SECURITY),List.of("LIABILITIES_TO_EQUITY"),true,date));
+        assertThat(comparison).singleElement().satisfies(row -> {
+            assertThat(row.get("metricState")).isEqualTo("MISSING");
+            assertThat(row.get("value")).isNull();
+        });
+        var forecastRows=tx.execute(s->forecastPoints.findFinancialMetricSourcePoints(COMPANY,SECURITY,date,date,
+            java.sql.Timestamp.from(Instant.now().plus(Duration.ofDays(1)))));
+        assertThat(forecastRows)
+            .noneSatisfy(row -> assertThat(row.get("id")).isEqualTo(metricA));
+        var provider=tx.execute(s->publicFinancial.queryMetrics(COMPANY,false,List.of("PRICE_TO_EARNINGS"),false,null,date,date,
+            org.springframework.data.domain.PageRequest.of(0,20)));
+        assertThat(provider.getContent()).singleElement().satisfies(row -> {
+            assertThat((java.math.BigDecimal)row.get("value")).isEqualByComparingTo("12");
+            assertThat(row.get("versionId")).isEqualTo(providerVersion);
+        });
+
+        db.update("UPDATE financial_statements SET is_current=false,is_canonical=false,effective_to=now() WHERE id=?",statementB);
+        statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","120","LIABILITIES","80","OWNERS_EQUITY","40"));
+        UUID statementC=db.queryForObject("SELECT id FROM financial_statements WHERE is_current AND is_canonical",UUID.class);
+        tx.execute(s->service.calculate(req));
+        var afterValid=tx.execute(s->publicFinancial.queryMetrics(COMPANY,false,
+            List.of("LIABILITIES_TO_EQUITY"),true,"Q2",date,date,org.springframework.data.domain.PageRequest.of(0,20)));
+        assertThat(afterValid.getContent()).singleElement().satisfies(row -> {
+            assertThat((java.math.BigDecimal)row.get("value")).isEqualByComparingTo("2.0");
+            assertThat(row.get("unit")).isEqualTo("x");
+            assertThat(row.get("id")).isNotEqualTo(metricA);
+            var currentLineage=tx.execute(s->publicFinancial.findMetricLineage((UUID)row.get("id"),COMPANY));
+            assertThat(currentLineage.get("versionId")).isEqualTo(db.queryForObject("SELECT data_version_id FROM financial_statements WHERE id=?",UUID.class,statementC));
+            assertThat(db.queryForObject("SELECT input_snapshot->>'statementId' FROM financial_metrics WHERE id=?",String.class,row.get("id"))).isEqualTo(statementC.toString());
+        });
+        assertThat(db.queryForObject("SELECT value FROM financial_metrics WHERE id=?",java.math.BigDecimal.class,metricA)).isEqualByComparingTo("1.5");
     }
     @Test void refusesToDeriveFromUnactivatedSourceVersions() {
         statement("BALANCE_SHEET",Map.of("TOTAL_ASSETS","100","LIABILITIES","60","OWNERS_EQUITY","40"));

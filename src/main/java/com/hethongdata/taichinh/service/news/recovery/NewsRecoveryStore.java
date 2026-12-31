@@ -293,6 +293,7 @@ public class NewsRecoveryStore {
   private void review(ObjectNode meta, ReviewRequest review, String status) {
     meta.put("review_state", status)
         .put("reviewer_label", review.reviewer())
+        .put("reviewed_by", com.hethongdata.taichinh.security.SecurityConfiguration.currentActor())
         .put("review_reason", review.reason())
         .put("reviewed_at", Instant.now().toString());
   }

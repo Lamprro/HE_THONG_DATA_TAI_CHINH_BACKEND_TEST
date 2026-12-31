@@ -235,6 +235,8 @@ class NewsRecoveryIsolatedIntegrationTests {
     assertThat(response.getBody().path("status").asText())
         .as("Approval outcome: %s", response.getBody()).isEqualTo("APPROVED");
     assertThat(store.article(article).path("content_text").asText()).isEqualTo(body);
+    assertThat(store.run(run).responseMetadata().path("reviewed_by").asText())
+        .isNotBlank().isNotIn("test reviewer", "SYSTEM_WORKER");
     assertThat(store.run(run).requestMetadata().path("source").path("content_text").isNull())
         .isTrue();
     assertThat(

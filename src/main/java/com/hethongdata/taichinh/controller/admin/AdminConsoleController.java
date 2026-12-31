@@ -48,9 +48,9 @@ public class AdminConsoleController {
     return ResponseEntity.accepted().body(commands.submit(body));
   }
   @GetMapping(value = "/commands/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-  public ResponseEntity<SseEmitter> commandEvents() {
+  public ResponseEntity<SseEmitter> commandEvents(@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt token) {
     return ResponseEntity.ok().header("Cache-Control", "no-store").header("X-Accel-Buffering", "no")
-        .body(commandEvents.subscribe());
+        .body(commandEvents.subscribe(token));
   }
 
   @GetMapping("/commands/ai")

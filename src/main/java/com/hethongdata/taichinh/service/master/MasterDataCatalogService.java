@@ -73,7 +73,8 @@ public class MasterDataCatalogService {
         }
         SecurityEntity security =
                 securities
-                        .findBySymbolIgnoreCase(value.symbol())
+                        .findAllBySymbolIgnoreCase(value.symbol()).stream()
+                        .min(java.util.Comparator.comparing(listing -> !"HOSE".equals(listing.getExchange())))
                         .orElseGet(
                                 () ->
                                         securities.save(

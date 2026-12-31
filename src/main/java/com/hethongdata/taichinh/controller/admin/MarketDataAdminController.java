@@ -29,8 +29,9 @@ public class MarketDataAdminController {
     @GetMapping("/market-prices/{symbol}")
     public Page<MarketPriceResponse> canonicalPrices(@PathVariable String symbol,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size,
-            @RequestParam(required = false) String interval) {
-        return reads.securityPrices(symbol, safePage(page), safeSize(size), interval).map(MarketPriceResponse::from);
+            @RequestParam(required = false) String interval,
+            @RequestParam(required = false) String exchange) {
+        return reads.securityPrices(symbol, exchange, safePage(page), safeSize(size), interval).map(MarketPriceResponse::from);
     }
 
     @PostMapping("/market-indices/catalog/seed")

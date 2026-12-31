@@ -349,10 +349,12 @@ public class IngestionJobService {
             throw new IllegalArgumentException("Unsupported job operation: " + operation);
         String symbol = parameters.path("symbol").asText("").trim();
         if (symbol.isEmpty() || operation.startsWith("INDEX_")) return;
-        var security = securities.findBySymbolIgnoreCase(symbol)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown security symbol: " + symbol));
+        String securityId = parameters.path("securityId").asText("");
+        var listings = securities.findAllBySymbolIgnoreCase(symbol);
+        if (listings.isEmpty()) throw new IllegalArgumentException("Unknown security symbol: " + symbol);
+        if (listings.stream().anyMatch(listing -> listing.getId().toString().equals(securityId))) return;
         String exchange = parameters.path("exchange").asText("").trim();
-        if (!exchange.isEmpty() && !exchange.equalsIgnoreCase(security.getExchange()))
+        if (securities.findListing(symbol, exchange).isEmpty())
             throw new IllegalArgumentException("Security " + symbol + " is not listed on " + exchange);
     }
 

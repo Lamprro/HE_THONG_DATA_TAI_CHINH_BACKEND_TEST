@@ -51,7 +51,7 @@ class AdminDataRoutesTests {
             var reads=context.getBean(MarketDataReadService.class);
             var indexJobs=context.getBean(IndexJobProvisioningService.class);var macro=context.getBean(MacroJobCatalogService.class);
             var metrics=context.getBean(HistoricalFinancialMetricService.class);var quality=context.getBean(TrainingDataQualityService.class);
-            when(reads.securityPrices("FPT",0,500,"1d")).thenReturn(Page.empty(org.springframework.data.domain.PageRequest.of(0,50)));
+            when(reads.securityPrices("FPT",null,0,500,"1d")).thenReturn(Page.empty(org.springframework.data.domain.PageRequest.of(0,50)));
             when(reads.indices(1,500)).thenReturn(Page.empty(org.springframework.data.domain.PageRequest.of(1,500)));
             when(reads.indices(0,50)).thenReturn(Page.empty(org.springframework.data.domain.PageRequest.of(0,50)));
             when(reads.indexPrices("VNINDEX",0,1)).thenReturn(Page.empty(org.springframework.data.domain.PageRequest.of(0,50)));
@@ -73,7 +73,7 @@ class AdminDataRoutesTests {
             mvc.perform(post("/api/admin/macro/jobs/seed").header("Authorization","Bearer " + TestJwt.admin())).andExpect(status().isOk()).andExpect(jsonPath("jobs").value(2));
             mvc.perform(post("/api/admin/financial-data/quality/review-legacy/FPT").header("Authorization","Bearer " + TestJwt.admin())).andExpect(status().isOk()).andExpect(jsonPath("symbol").value("FPT"));
             mvc.perform(post("/api/admin/financial-data/metrics/recalculate").header("Authorization","Bearer " + TestJwt.admin()).contentType("application/json").content("{}")).andExpect(status().isOk());
-            verify(reads).securityPrices("FPT",0,500,"1d");verify(reads).indexPrices("VNINDEX",0,1);
+            verify(reads).securityPrices("FPT",null,0,500,"1d");verify(reads).indexPrices("VNINDEX",0,1);
             mvc.perform(get("/api/admin/market-indices").param("page","1").param("size","501")
                 .header("Authorization","Bearer " + TestJwt.admin())).andExpect(status().isOk());
             verify(reads).indices(1,500);

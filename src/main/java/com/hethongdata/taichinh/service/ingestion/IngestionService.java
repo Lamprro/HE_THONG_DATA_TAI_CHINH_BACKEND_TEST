@@ -18,12 +18,17 @@ import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.RawPayloadResponse;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
+import com.hethongdata.taichinh.entity.master.SecurityEntity;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
+import com.hethongdata.taichinh.repository.jpa.master.SecurityJpaRepository;
+import com.hethongdata.taichinh.service.user.UserReadSupport;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.time.LocalDate;
@@ -47,6 +52,7 @@ public class IngestionService {
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private java.time.Clock clock = java.time.Clock.systemUTC();
 
+    private final SecurityJpaRepository securities;
     private final ExternalFinancialDataPort externalFinancialDataPort;
     private final DataSourcePersistenceService dataSourcePersistence;
     private final IngestionRunPersistenceService ingestionRunPersistence;
@@ -63,7 +69,9 @@ public class IngestionService {
             RawPayloadJpaRepository rawPayloadRepository,
             IngestionCompletionService completionService,
             ChecksumService checksumService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            SecurityJpaRepository securities) {
+        this.securities = securities;
         this.externalFinancialDataPort = externalFinancialDataPort;
         this.dataSourcePersistence = dataSourcePersistence;
         this.ingestionRunPersistence = ingestionRunPersistence;
@@ -99,20 +107,13 @@ public class IngestionService {
 
 
     public IngestionExecutionResponse ingest(ManualIngestionRequest manualRequest) {
+        SecurityEntity security = requireListing(manualRequest, true);
         LOGGER.info(
                 "Triggering manual ingestion: provider={}, operation={}, symbol={}",
                 manualRequest.provider(),
                 manualRequest.operation(),
                 manualRequest.symbol());
-        ExternalFetchRequest request =
-                new ExternalFetchRequest(
-                        manualRequest.operation(),
-                        manualRequest.provider(),
-                        manualRequest.symbol(),
-                        manualRequest.startDate(),
-                        manualRequest.endDate(),
-                        manualRequest.interval(),
-                        manualRequest.safeParameters());
+        ExternalFetchRequest request = manualRequest.toFetchRequest();
         DataSourceEntity source;
         if (manualRequest.dataSourceCode() != null && !manualRequest.dataSourceCode().isBlank()) {
             source = dataSourcePersistence.findEntityActiveByCode(manualRequest.dataSourceCode().trim())
@@ -127,23 +128,52 @@ public class IngestionService {
             throw new IllegalArgumentException("Manual HTTP ingestion requires an API data source; selected "
                     + source.getCode() + " has type " + source.getSourceType());
         }
-        return execute(request, source, null, "MANUAL");
+        return execute(request, source, null, "MANUAL", security == null ? null : security.getId(),
+                security == null ? manualRequest.exchange() : security.getExchange());
+    }
+
+    /**
+     * The listing a manual request is about, or null when it is not about one security. Refuses an unknown or
+     * ambiguous symbol before anything is queued or fetched.
+     *
+     * @param allowNewSymbol lets a COMPANY profile be read before its symbol exists in the master data
+     */
+    public SecurityEntity requireListing(ManualIngestionRequest manualRequest, boolean allowNewSymbol) {
+        ExternalFetchRequest request = manualRequest.toFetchRequest();
+        String exchange = UserReadSupport.option(manualRequest.exchange(), AppParams.SECURITY_EXCHANGES);
+        if (!request.concernsSecurity()) {
+            if (exchange != null) throw new IllegalArgumentException("exchange applies only to a security symbol");
+            return null;
+        }
+        if (allowNewSymbol && request.operation() == ExternalOperation.COMPANY
+                && securities.findAllBySymbolIgnoreCase(request.symbol()).isEmpty()) return null;
+        return listing(request.symbol(), exchange);
+    }
+
+    private SecurityEntity listing(String symbol, String exchange) {
+        return securities.findListing(symbol, exchange).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Security symbol not found: " + symbol + (exchange == null ? "" : " on " + exchange)));
     }
 
     public IngestionExecutionResponse ingestJob(IngestionJobEntity job, String triggerType) {
         LOGGER.info("Triggering job ingestion: jobCode={}, triggerType={}", job.getCode(), triggerType);
         ExternalFetchRequest request = requestFromJob(job);
-        return execute(request, job.getDataSource(), job, triggerType);
+        String exchange = optionalText(job.getParameters(), "exchange");
+        UUID securityId = securityIdFromJob(job);
+        if (securityId == null && request.concernsSecurity()) securityId = listing(request.symbol(), exchange).getId();
+        return execute(request, job.getDataSource(), job, triggerType, securityId, exchange);
     }
 
     private IngestionExecutionResponse execute(
             ExternalFetchRequest request,
             DataSourceEntity source,
             IngestionJobEntity job,
-            String triggerType) {
+            String triggerType,
+            UUID securityId,
+            String exchange) {
         URI requestUri = externalFinancialDataPort.resolveUri(request);
         IngestionRunEntity run =
-                ingestionRunPersistence.start(source, job, triggerType, request, requestUri);
+                ingestionRunPersistence.start(source, job, triggerType, request, exchange, requestUri);
         UUID runId = run.getId();
 
         LOGGER.info(
@@ -197,7 +227,7 @@ public class IngestionService {
                             parsedBody.text(),
                             checksum,
                             duplicate,
-                            securityIdFromJob(job));
+                            securityId);
 
             LOGGER.info(
                     "Ingestion run {} succeeded: rawId={}, status={}, duplicate={}, checksum={}",
@@ -313,12 +343,8 @@ public class IngestionService {
         return value == null ? null : LocalDate.parse(value);
     }
 
-    /**
-     * Manual fetches deliberately remain unlinked; provisioned security jobs carry their immutable
-     * security id.
-     */
+    /** Provisioned security jobs carry their immutable security id. */
     private UUID securityIdFromJob(IngestionJobEntity job) {
-        if (job == null) return null;
         String securityId = optionalText(job.getParameters(), "securityId");
         return securityId == null ? null : UUID.fromString(securityId);
     }

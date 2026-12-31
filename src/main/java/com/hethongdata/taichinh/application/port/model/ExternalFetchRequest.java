@@ -50,6 +50,11 @@ public record ExternalFetchRequest(
         }
     }
 
+    /** Index operations carry an index code in the symbol. */
+    public boolean concernsSecurity() {
+        return symbol != null && !operation.name().startsWith("INDEX_");
+    }
+
     public static ExternalFetchRequest fromQuery(
             ExternalOperation operation, String provider, String symbol, LocalDate start, LocalDate end,
             String interval, String statement, String period, LocalDate fiscalDate, String reportType,

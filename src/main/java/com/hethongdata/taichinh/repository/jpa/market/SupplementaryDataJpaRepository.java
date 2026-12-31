@@ -16,7 +16,7 @@ public interface SupplementaryDataJpaRepository extends JpaRepository<MarketPric
   int countPassedValidationResults(UUID rawPayloadId, String ruleCode);
 
   @Query(value = "SELECT id FROM securities WHERE upper(symbol)=upper(:symbol) FOR UPDATE", nativeQuery = true)
-  UUID findSecurityIdBySymbolForUpdate(String symbol);
+  List<UUID> findSecurityIdsBySymbolForUpdate(String symbol);
 
   @Query(value = "SELECT count(*) FROM security_foreign_observations WHERE raw_payload_id=:rawPayloadId", nativeQuery = true)
   int countForeignObservationsByRawId(UUID rawPayloadId);

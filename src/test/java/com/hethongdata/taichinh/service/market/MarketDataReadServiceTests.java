@@ -28,7 +28,7 @@ class MarketDataReadServiceTests {
         var security = mock(SecurityEntity.class);
         UUID id = UUID.randomUUID();
         when(security.getId()).thenReturn(id);
-        when(securities.findBySymbolIgnoreCase("FPT")).thenReturn(Optional.of(security));
+        when(securities.findListing("FPT", null)).thenReturn(Optional.of(security));
         return id;
     }
 
@@ -48,7 +48,7 @@ class MarketDataReadServiceTests {
         for (String interval : new String[]{"snapshot", "1d"}) {
             when(prices.findBySecurityIdAndIntervalCodeAndIsCanonicalTrueOrderByPriceTimestampDesc(
                     id, interval, PageRequest.of(0, 20))).thenReturn(Page.empty());
-            assertThat(service.securityPrices("FPT", 0, 20, " " + interval.toUpperCase(java.util.Locale.ROOT) + " "))
+            assertThat(service.securityPrices("FPT", null, 0, 20, " " + interval.toUpperCase(java.util.Locale.ROOT) + " "))
                     .isEmpty();
             verify(prices).findBySecurityIdAndIntervalCodeAndIsCanonicalTrueOrderByPriceTimestampDesc(
                     id, interval, PageRequest.of(0, 20));
@@ -59,14 +59,14 @@ class MarketDataReadServiceTests {
     @Test
     void unsupportedIntervalDoesNotQueryPrices() {
         security();
-        assertThatThrownBy(() -> service.securityPrices("FPT", 0, 20, "15m"))
+        assertThatThrownBy(() -> service.securityPrices("FPT", null, 0, 20, "15m"))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(prices);
     }
 
     @Test
     void missingSecurityDoesNotQueryPrices() {
-        when(securities.findBySymbolIgnoreCase("MISSING")).thenReturn(Optional.empty());
+        when(securities.findListing("MISSING", null)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.securityPrices("MISSING", 0, 20))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(prices);

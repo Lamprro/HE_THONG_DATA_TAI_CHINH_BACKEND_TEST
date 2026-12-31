@@ -1,6 +1,8 @@
 package com.hethongdata.taichinh.dto.ingestion;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.hethongdata.taichinh.application.port.model.ExternalFetchRequest;
 import com.hethongdata.taichinh.application.port.model.ExternalOperation;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
@@ -123,7 +125,18 @@ public final class IngestionDtos {
             LocalDate startDate,
             LocalDate endDate,
             String interval,
-            Map<String, String> parameters) {
+            Map<String, String> parameters,
+            String exchange) {
+
+        /** A misspelled field would otherwise be dropped and the wrong data fetched. */
+        @JsonAnySetter
+        void unknownField(String name, Object value) {
+            throw new IllegalArgumentException("Unknown field: " + name);
+        }
+
+        public ExternalFetchRequest toFetchRequest() {
+            return new ExternalFetchRequest(operation, provider, symbol, startDate, endDate, interval, safeParameters());
+        }
 
         public Map<String, String> safeParameters() {
             return parameters == null ? Map.of() : Map.copyOf(parameters);

@@ -86,6 +86,9 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
     ResponseEntity<ApiErrorResponse> unreadableBody(org.springframework.http.converter.HttpMessageNotReadableException exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause())
+            if (cause.getClass() == IllegalArgumentException.class && String.valueOf(cause.getMessage()).startsWith("Unknown field: "))
+                return error(HttpStatus.BAD_REQUEST,"VALIDATION",null,null,cause.getMessage());
         return error(HttpStatus.BAD_REQUEST,"VALIDATION",null,null,"Request JSON is malformed or a field has an invalid type/date/enum value");
     }
 

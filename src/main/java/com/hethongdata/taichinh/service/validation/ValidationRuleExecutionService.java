@@ -10,6 +10,7 @@ import com.hethongdata.taichinh.service.market.MarketIndexPayloadParser;
 import com.hethongdata.taichinh.service.market.MarketPricePayloadParser;
 
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.net.URI;
@@ -242,12 +243,13 @@ public class ValidationRuleExecutionService {
         try {
             var snapshot = marketParser.members(
                     raw.getPayload(), raw.getSourceSymbol(), raw.getFetchedAt());
-            if (marketIndices.findByCodeIgnoreCase(snapshot.indexCode()).isEmpty()) {
+            var index = marketIndices.findByCodeIgnoreCase(snapshot.indexCode());
+            if (index.isEmpty()) {
                 return fail(snapshot.indexCode(), "existing market_indices.code",
                         "Index missing from market_indices");
             }
             for (var member : snapshot.rows()) {
-                if (securities.findBySymbolIgnoreCase(member.symbol()).isEmpty()) {
+                if (securities.findIndexMember(member.symbol(), index.get().getExchange()).isEmpty()) {
                     return fail(member.symbol(), "existing securities.symbol",
                             "Index member missing from securities");
                 }
@@ -256,6 +258,8 @@ public class ValidationRuleExecutionService {
                     "Index membership snapshot is valid");
         } catch (IllegalArgumentException exception) {
             return fail("payload", "valid INDEX_MEMBERS", exception.getMessage());
+        } catch (ResponseStatusException ambiguous) {
+            return fail("payload", "one security per member", ambiguous.getReason());
         }
     }
 
@@ -278,6 +282,8 @@ public class ValidationRuleExecutionService {
                     "QUOTE/OHLCV data is valid");
         } catch (IllegalArgumentException exception) {
             return fail("payload", "valid QUOTE/OHLCV", exception.getMessage());
+        } catch (ResponseStatusException ambiguous) {
+            return fail(raw.getSourceSymbol(), "one security", ambiguous.getReason());
         }
     }
     private Outcome newsDate(JsonNode payload, JsonNode config) {

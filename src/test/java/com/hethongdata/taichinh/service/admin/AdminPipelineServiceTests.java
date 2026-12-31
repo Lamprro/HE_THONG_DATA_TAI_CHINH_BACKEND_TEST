@@ -54,7 +54,7 @@ class AdminPipelineServiceTests {
     verify(jobs).runVersion(jobId,versionId);verify(jobs,never()).runOnce(any());verifyNoInteractions(ingest);
   }
   @Test void unsupportedRawOnlyOperationIsRejectedBeforeFetching() {
-    var request = new ManualIngestionRequest(com.hethongdata.taichinh.application.port.model.ExternalOperation.MANAGEMENT, null, null, null, null, null, null, null);
+    var request = new ManualIngestionRequest(com.hethongdata.taichinh.application.port.model.ExternalOperation.MANAGEMENT, null, null, null, null, null, null, null, null);
     assertThatThrownBy(()->service.execute(request,p->{})).isInstanceOf(IllegalArgumentException.class);verifyNoInteractions(ingest);
   }
 }

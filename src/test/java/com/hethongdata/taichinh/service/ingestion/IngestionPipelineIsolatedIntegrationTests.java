@@ -102,6 +102,8 @@ class IngestionPipelineIsolatedIntegrationTests {
     @Autowired IngestionJobScheduler scheduler;
     @Autowired IngestionService ingestion;
     @Autowired com.hethongdata.taichinh.service.admin.AdminPipelineService pipeline;
+    @Autowired com.hethongdata.taichinh.service.admin.AdminCommandService commands;
+    @Autowired com.hethongdata.taichinh.repository.jpa.master.SecurityJpaRepository listings;
     @Autowired SchedulerControls controls;
     @Autowired StringRedisTemplate redis;
     @Autowired NativeJobGuard guard;
@@ -502,6 +504,147 @@ class IngestionPipelineIsolatedIntegrationTests {
         }
         assertThat(db.queryForObject(published, String.class)).isEqualTo(before);
         assertThat(count("data_versions WHERE status='REJECTED' AND notes LIKE '%currency and unit_scale%'")).isEqualTo(1);
+    }
+
+    // ---- one ticker on two exchanges
+
+    UUID secondListing() {
+        UUID id = UUID.randomUUID(), company = UUID.randomUUID();
+        db.update("INSERT INTO companies(id,company_code,legal_name) VALUES (?,'FPT_HNX','Isolated namesake')", company);
+        db.update("INSERT INTO securities(id,company_id,symbol,exchange) VALUES (?,?,'FPT','HNX')", id, company);
+        return id;
+    }
+
+    ObjectNode manual(String operation, String symbol) {
+        return json.createObjectNode().put("operation", operation).put("provider", "vndirect")
+                .put("dataSourceCode", "VNDIRECT").put("symbol", symbol);
+    }
+
+    ObjectNode command(String action, JsonNode input) {
+        return json.<ObjectNode>valueToTree(Map.of("action", action, "reason", "fixture",
+                "idempotencyKey", UUID.randomUUID())).set("input", input);
+    }
+
+    void refusedEverywhere(ObjectNode input, int status, String message) throws Exception {
+        admin(post("/api/ingestions/manual"), input).andExpect(status().is(status))
+                .andExpect(jsonPath("$.message").value(message));
+        ReflectionTestUtils.setField(commands, "enabled", true);
+        try {
+            for (String action : List.of("MANUAL_INGESTION", "INGEST_VALIDATE_BUILD"))
+                admin(post("/api/admin/console/commands"), command(action, input)).andExpect(status().is(status))
+                        .andExpect(jsonPath("$.message").value(message));
+        } finally {
+            ReflectionTestUtils.setField(commands, "enabled", false);
+        }
+        verify(provider, never()).fetch(any());
+        assertThat(count("ingestion_runs")).isZero();
+        assertThat(count("admin_commands WHERE action IN ('MANUAL_INGESTION','INGEST_VALIDATE_BUILD')")).isZero();
+    }
+
+    @Test
+    void manualIngestBelongsToTheChosenExchange() throws Exception {
+        UUID hnx = secondListing();
+        refusedEverywhere(manual("OHLCV", "FPT"), 409, "Security is ambiguous; specify exchange");
+        refusedEverywhere(manual("OHLCV", "FPT").put("exchange", "UPCOM"), 404, "Security symbol not found: FPT on UPCOM");
+        refusedEverywhere(manual("OHLCV", "FPT").put("exchange", "NYSE"), 400, "Expected one of [HNX, HOSE, OTC, OTHER, UPCOM]");
+        refusedEverywhere(manual("INDEX_OHLCV", "VNINDEX").put("exchange", "HOSE"), 400, "exchange applies only to a security symbol");
+
+        ReflectionTestUtils.setField(commands, "enabled", true);
+        try {
+            for (String exchange : List.of("HNX", "HOSE"))
+                admin(post("/api/admin/console/commands"),
+                        command("MANUAL_INGESTION", manual("OHLCV", "FPT").put("exchange", exchange)))
+                        .andExpect(status().isAccepted());
+        } finally {
+            ReflectionTestUtils.setField(commands, "enabled", false);
+        }
+
+        createJob("PYTHON_GATEWAY", "FINANCIAL_STATEMENT_BUILD", null, json.createObjectNode());
+        var prices = json.treeToValue(manual("OHLCV", "FPT").put("exchange", "hnx"),
+                com.hethongdata.taichinh.dto.ingestion.IngestionDtos.ManualIngestionRequest.class);
+        assertThat(pipeline.execute(prices, step -> {}).path("status").asText()).isEqualTo("ACTIVATED");
+        assertThat(db.queryForList("SELECT DISTINCT security_id FROM market_prices", UUID.class)).containsExactly(hnx);
+        reply(statement(500), 200);
+        var statements = manual("FINANCIAL_STATEMENT", "FPT").put("exchange", "HNX");
+        statements.putObject("parameters").put("statement", "balance_sheet");
+        assertThat(pipeline.execute(json.treeToValue(statements,
+                com.hethongdata.taichinh.dto.ingestion.IngestionDtos.ManualIngestionRequest.class), step -> {})
+                .path("status").asText()).isEqualTo("ACTIVATED");
+        assertThat(db.queryForList("SELECT security_id FROM financial_statements", UUID.class)).containsExactly(hnx);
+        admin(post("/api/ingestions/manual"), manual("NEWS", "FPT").put("exchange", "HNX")).andExpect(status().isCreated());
+        assertThat(count("raw_payloads")).isEqualTo(3);
+        assertThat(db.queryForList("SELECT DISTINCT security_id FROM raw_payloads", UUID.class)).containsExactly(hnx);
+        assertThat(db.queryForList("SELECT DISTINCT request_query_params->>'exchange' FROM ingestion_runs"
+                + " WHERE request_query_params->>'operation' IS NOT NULL", String.class)).containsExactly("HNX");
+
+        // A replay keeps the exchange of the original run.
+        UUID run = db.queryForObject("SELECT ingestion_run_id FROM raw_payloads WHERE entity_type='NEWS'", UUID.class);
+        db.update("DELETE FROM admin_commands");
+        ReflectionTestUtils.setField(commands, "enabled", true);
+        try {
+            admin(post("/api/admin/console/commands"), command("REPLAY_RUN", json.createObjectNode().put("runId", run.toString())))
+                    .andExpect(status().isAccepted());
+        } finally {
+            ReflectionTestUtils.setField(commands, "enabled", false);
+        }
+    }
+
+    @Test
+    void referenceDataAndIndexMembersUseTheChosenListing() throws Exception {
+        UUID hnx = secondListing();
+        createJob("PYTHON_GATEWAY", "SECURITY_REFERENCE_BUILD", null, json.createObjectNode());
+        var body = json.createObjectNode().put("provider", "vndirect").put("dataset", "company").put("symbol", "FPT")
+                .put("count", 1).put("retrieved_at", Instant.now().toString());
+        body.putArray("data").addObject().put("code", "FPT").put("listedDate", "2020-01-01");
+        reply(body, 200);
+        var request = json.treeToValue(manual("COMPANY", "FPT").put("exchange", "HNX"),
+                com.hethongdata.taichinh.dto.ingestion.IngestionDtos.ManualIngestionRequest.class);
+        assertThat(pipeline.execute(request, step -> {}).path("status").asText()).isEqualTo("ACTIVATED");
+        assertThat(db.queryForList("SELECT security_id FROM security_reference_observations", UUID.class)).containsExactly(hnx);
+        assertThat(listings.findIndexMember("FPT", "HNX").orElseThrow().getId()).isEqualTo(hnx);
+        assertThat(listings.findIndexMember("FPT", "HOSE").orElseThrow().getId()).isEqualTo(security);
+    }
+
+    @Test
+    void jobsBelongToTheChosenExchange() throws Exception {
+        UUID hnx = secondListing();
+        var parameters = json.createObjectNode().put("operation", "OHLCV").put("provider", "vndirect").put("symbol", "FPT");
+        admin(post("/api/ingestion-jobs"), jobRequest("VNDIRECT", "FIXTURE_HNX", null, parameters))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("Security is ambiguous; specify exchange"));
+        // Saved while the ticker had one listing.
+        admin(post("/api/ingestion-jobs/" + fetchJob + "/run"), null).andExpect(status().isConflict());
+        verify(provider, never()).fetch(any());
+        assertThat(count("ingestion_runs")).isZero();
+
+        UUID job = createJob("VNDIRECT", "FIXTURE_HNX", null, parameters.put("exchange", "HNX"));
+        assertThat(validation.validate(jobs.runNow(job).rawPayloadId()).status()).isEqualTo("ACCEPTED");
+        assertThat(jobs.runNow(buildJob).status()).isEqualTo("SUCCESS");
+        assertThat(db.queryForList("SELECT security_id FROM market_prices", UUID.class)).containsExactly(hnx);
+
+        admin(get("/api/admin/market-prices/FPT"), null).andExpect(status().isConflict());
+        admin(get("/api/admin/market-prices/FPT?exchange=HNX"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1));
+        admin(get("/api/admin/market-prices/FPT?exchange=HOSE"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
+    }
+
+    @Test
+    void anUnlinkedPayloadOfAnAmbiguousTickerIsRejectedInsteadOfFailing() {
+        UUID raw = jobs.runNow(fetchJob).rawPayloadId();
+        secondListing();
+        db.update("UPDATE raw_payloads SET security_id=NULL WHERE id=?", raw);
+        assertThat(validation.validate(raw).status()).isEqualTo("REJECTED");
+        assertThat(count("validation_results WHERE raw_payload_id=? AND result_status='FAIL'"
+                + " AND message='Security is ambiguous; specify exchange'", raw)).isEqualTo(1);
+    }
+
+    @Test
+    void unknownSymbolsAndFieldsAreRefusedBeforeTheProviderIsCalled() throws Exception {
+        refusedEverywhere(manual("OHLCV", "NOPE"), 404, "Security symbol not found: NOPE");
+        refusedEverywhere(manual("OHLCV", "FPT").put("market", "HOSE"), 400, "Unknown field: market");
+        // A company profile may be read before its symbol exists in the master data.
+        admin(post("/api/ingestions/manual"), manual("COMPANY", "NOPE")).andExpect(status().isCreated());
+        assertThat(count("raw_payloads WHERE entity_type='COMPANY' AND security_id IS NULL")).isEqualTo(1);
     }
 
     @Test

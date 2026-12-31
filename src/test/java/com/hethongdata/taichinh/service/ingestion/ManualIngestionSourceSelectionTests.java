@@ -14,12 +14,18 @@ class ManualIngestionSourceSelectionTests {
     final ExternalFinancialDataPort port = mock(ExternalFinancialDataPort.class);
     final DataSourcePersistenceService sources = mock(DataSourcePersistenceService.class);
     final IngestionRunPersistenceService runs = mock(IngestionRunPersistenceService.class);
+    final com.hethongdata.taichinh.repository.jpa.master.SecurityJpaRepository securities =
+            mock(com.hethongdata.taichinh.repository.jpa.master.SecurityJpaRepository.class);
     final IngestionService service = new IngestionService(port, sources, runs,
             mock(com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository.class), mock(IngestionCompletionService.class),
-            new ChecksumService(), new ObjectMapper());
+            new ChecksumService(), new ObjectMapper(), securities);
+
+    @org.junit.jupiter.api.BeforeEach void listing() {
+        when(securities.findListing("FPT", null)).thenReturn(Optional.of(mock(com.hethongdata.taichinh.entity.master.SecurityEntity.class)));
+    }
 
     ManualIngestionRequest request(String code) {
-        var request = new ManualIngestionRequest(ExternalOperation.QUOTE, "vnstock", code, "FPT", null, null, null, null);
+        var request = new ManualIngestionRequest(ExternalOperation.QUOTE, "vnstock", code, "FPT", null, null, null, null, null);
         return request;
     }
 

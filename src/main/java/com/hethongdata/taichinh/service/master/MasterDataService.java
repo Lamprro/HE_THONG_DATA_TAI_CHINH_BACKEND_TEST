@@ -122,7 +122,7 @@ public class MasterDataService {
     public SecurityResponse createSecurity(SecurityRequest request) {
         company(request.companyId());
         String symbol = AppParams.requiredUpper(request.symbol(), "symbol");
-        if (securities.findBySymbolIgnoreCase(symbol).isPresent())
+        if (!securities.findAllBySymbolIgnoreCase(symbol).isEmpty())
             throw new IllegalArgumentException("symbol already exists: " + symbol);
         String exchange = AppParams.requiredUpper(request.exchange(), "exchange");
         String securityType = AppParams.requiredUpper(request.securityType(), "securityType");

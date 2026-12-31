@@ -99,7 +99,7 @@ class MarketBackfillIsolatedJpaIntegrationTests {
             URI uri=URI.create("https://isolated.invalid/provider/"+source);
             when(provider.resolveUri(any())).thenReturn(uri);
             when(provider.fetch(any())).thenReturn(new ExternalFetchResponse(ExternalOperation.OHLCV,source,uri,200,"application/json",Map.of(),body.toString(),fetched));
-            var request = new ManualIngestionRequest(ExternalOperation.OHLCV, source, source.toUpperCase(Locale.ROOT), "FPT", null, null, null, null);
+            var request = new ManualIngestionRequest(ExternalOperation.OHLCV, source, source.toUpperCase(Locale.ROOT), "FPT", null, null, null, null, null);
             var raw=ingestion.ingest(request);var accepted=validation.validate(raw.rawPayloadId());
             assertThat(accepted.status()).isEqualTo("ACCEPTED");
             if (batch == 0) {
@@ -132,7 +132,7 @@ class MarketBackfillIsolatedJpaIntegrationTests {
             URI uri=URI.create("https://isolated.invalid/foreign/"+i);
             when(provider.resolveUri(any())).thenReturn(uri);
             when(provider.fetch(any())).thenReturn(new ExternalFetchResponse(ExternalOperation.FOREIGN_TRADES,"cafef",uri,200,"application/json",Map.of(),body.toString(),fetched));
-            var request = new ManualIngestionRequest(ExternalOperation.FOREIGN_TRADES, "cafef", "CAFEF", "FPT", null, null, null, null);
+            var request = new ManualIngestionRequest(ExternalOperation.FOREIGN_TRADES, "cafef", "CAFEF", "FPT", null, null, null, null, null);
             var accepted=validation.validate(ingestion.ingest(request).rawPayloadId());
             assertThat(accepted.status()).isEqualTo("ACCEPTED");
             assertThat(supplementary.execute(foreignJob,"MANUAL").status()).isEqualTo("SUCCESS");
@@ -149,7 +149,7 @@ class MarketBackfillIsolatedJpaIntegrationTests {
 """);
         when(provider.resolveUri(any())).thenReturn(priceUri);
         when(provider.fetch(any())).thenReturn(new ExternalFetchResponse(ExternalOperation.OHLCV,"vndirect",priceUri,200,"application/json",Map.of(),priceBody.toString(),Instant.parse("2026-10-17T00:00:00Z")));
-        var priceRequest = new ManualIngestionRequest(ExternalOperation.OHLCV, "vndirect", "VNDIRECT", "FPT", null, null, null, null);
+        var priceRequest = new ManualIngestionRequest(ExternalOperation.OHLCV, "vndirect", "VNDIRECT", "FPT", null, null, null, null, null);
         assertThat(validation.validate(ingestion.ingest(priceRequest).rawPayloadId()).status()).isEqualTo("ACCEPTED");
         assertThat(workflow.execute(job,"MANUAL").status()).isEqualTo("SUCCESS");
         assertThat(db.queryForObject("SELECT count(*) FROM market_prices WHERE foreign_buy_volume=100 AND foreign_sell_volume=20 AND foreign_raw_payload_id IS NOT NULL",Integer.class)).isEqualTo(2);

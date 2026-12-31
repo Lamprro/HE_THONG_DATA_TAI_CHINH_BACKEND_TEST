@@ -119,12 +119,14 @@ public class AdminCommandService {
       case "BUILD_VERSION" -> { uuid(in,"jobId"); yield "version:"+uuid(in,"versionId"); }
       case "BUILD_MARKET_PRICE_VERSION" -> { uuid(in,"jobId"); yield "version:"+uuid(in,"versionId"); }
       case "MANUAL_INGESTION", "INGEST_VALIDATE_BUILD" -> {
-        var body=json.convertValue(in,ManualIngestionRequest.class);
+        var body=manualRequest(in);
         var errors=validator.validate(body);
         if (!errors.isEmpty()) throw new IllegalArgumentException(errors.iterator().next().getPropertyPath()+" is required or invalid");
         if("INGEST_VALIDATE_BUILD".equals(action)) AdminPipelineService.builder(body.operation());
-        var normalized=new com.hethongdata.taichinh.application.port.model.ExternalFetchRequest(body.operation(),body.provider(),body.symbol(),body.startDate(),body.endDate(),body.interval(),body.safeParameters());
-        yield "ingestion:"+normalized.provider()+":"+normalized.symbol()+":"+normalized.operation();
+        var normalized=body.toFetchRequest();
+        var listing=ingestion.requireListing(body,"MANUAL_INGESTION".equals(action));
+        yield "ingestion:"+normalized.provider()+":"+normalized.symbol()+":"+normalized.operation()
+            +(listing==null?"":":"+listing.getExchange());
       }
       case "REPLAY_RUN" -> resource("MANUAL_INGESTION",json.valueToTree(replayInput(uuid(in,"runId"))));
       case "PROCESS_RUN" -> "run:"+uuid(in,"runId");
@@ -132,6 +134,13 @@ public class AdminCommandService {
       case "VALIDATE_PENDING" -> { limit(in); yield "validation-pending"; }
       default -> { if(!AdminAiActionService.ACTIONS.contains(action)) throw new IllegalArgumentException("Unsupported native action"); yield ai.resource(action,in); }
     };
+  }
+  private ManualIngestionRequest manualRequest(JsonNode in) {
+    try { return json.convertValue(in,ManualIngestionRequest.class); }
+    catch(IllegalArgumentException e) {
+      if(e.getCause() instanceof JsonMappingException mapping && mapping.getCause() instanceof IllegalArgumentException refused) throw refused;
+      throw e;
+    }
   }
   private UUID uuid(JsonNode in,String key) { return UUID.fromString(in.path(key).asText()); }
   private ManualIngestionRequest replayInput(UUID id) {
@@ -147,7 +156,8 @@ public class AdminCommandService {
           input.path("endDate").asText("").isBlank() ? null : java.time.LocalDate.parse(input.path("endDate").asText()),
           input.path("interval").asText(null),
           input.path("parameters").isObject() ? json.convertValue(input.path("parameters"),
-              new com.fasterxml.jackson.core.type.TypeReference<Map<String,String>>() {}) : null);
+              new com.fasterxml.jackson.core.type.TypeReference<Map<String,String>>() {}) : null,
+          input.path("exchange").asText(null));
     } catch(IllegalArgumentException e) { throw e; }
     catch(Exception e) { throw new IllegalArgumentException("Original request is not replayable"); }
   }

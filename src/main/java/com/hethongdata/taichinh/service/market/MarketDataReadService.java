@@ -36,12 +36,12 @@ public class MarketDataReadService {
 
     @Transactional(readOnly = true)
     public Page<MarketPriceEntity> securityPrices(String symbol, int page, int size) {
-        return securityPrices(symbol, page, size, null);
+        return securityPrices(symbol, null, page, size, null);
     }
 
     @Transactional(readOnly = true)
-    public Page<MarketPriceEntity> securityPrices(String symbol, int page, int size, String interval) {
-        SecurityEntity security = securities.findBySymbolIgnoreCase(symbol)
+    public Page<MarketPriceEntity> securityPrices(String symbol, String exchange, int page, int size, String interval) {
+        SecurityEntity security = securities.findListing(symbol, exchange)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Security symbol not found: " + symbol));
         if (interval != null && !interval.isBlank()) {

@@ -176,9 +176,9 @@ class MarketIndexWorkflowPersistenceTests {
                         "[{\"symbol\":\"FPT\",\"weight\":0.06},{\"symbol\":\"VCB\",\"weight\":0.2}]")));
         when(indices.findByCodeForUpdate("VN30")).thenReturn(Optional.of(index));
         SecurityEntity fpt = security("FPT"), hpg = security("HPG"), vcb = security("VCB");
-        when(securities.findBySymbolIgnoreCase("FPT")).thenReturn(Optional.of(fpt));
-        when(securities.findBySymbolIgnoreCase("HPG")).thenReturn(Optional.of(hpg));
-        when(securities.findBySymbolIgnoreCase("VCB")).thenReturn(Optional.of(vcb));
+        when(securities.findIndexMember(eq("FPT"), any())).thenReturn(Optional.of(fpt));
+        when(securities.findIndexMember(eq("HPG"), any())).thenReturn(Optional.of(hpg));
+        when(securities.findIndexMember(eq("VCB"), any())).thenReturn(Optional.of(vcb));
         List<SecurityIndexMembershipEntity> stored = new ArrayList<>();
         when(memberships.findOpenForUpdate(index.getId())).thenAnswer(call -> stored.stream()
                 .filter(row -> row.getEffectiveTo() == null).toList());

@@ -129,7 +129,7 @@ public class MarketIndexWorkflowPersistenceService {
             }
             Map<UUID, BigDecimal> desired = new HashMap<>();
             for (var member : snapshot.rows()) {
-                SecurityEntity security = securities.findBySymbolIgnoreCase(member.symbol())
+                SecurityEntity security = securities.findIndexMember(member.symbol(), index.getExchange())
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "Unknown security symbol: " + member.symbol()));
                 desired.put(security.getId(), member.weight());

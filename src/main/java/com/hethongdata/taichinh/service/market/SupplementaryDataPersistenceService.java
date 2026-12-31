@@ -45,9 +45,11 @@ public class SupplementaryDataPersistenceService {
             if (!raw.getPayload().path("provider").asText().equalsIgnoreCase(raw.getDataSource().getProvider()))
                 throw new IllegalArgumentException("Supplementary source/provider mismatch");
             String symbol = raw.getSourceSymbol();
-            UUID security = repo.findSecurityIdBySymbolForUpdate(symbol);
-            if (raw.getSecurityId() != null && !raw.getSecurityId().equals(security))
-                throw new IllegalArgumentException("Raw security mismatch");
+            var listings = repo.findSecurityIdsBySymbolForUpdate(symbol).stream()
+                .filter(listing -> raw.getSecurityId() == null || raw.getSecurityId().equals(listing)).toList();
+            if (listings.size() != 1)
+                throw new IllegalArgumentException(listings.isEmpty() ? "Raw security mismatch" : "Security is ambiguous; specify exchange");
+            UUID security = listings.getFirst();
             if ("MARKET_FOREIGN".equals(domain)) {
                 if (!"FOREIGN_TRADES".equals(raw.getEntityType()))
                     throw new IllegalArgumentException("Mixed foreign batch");

@@ -41,12 +41,14 @@ public class IngestionRunPersistenceService {
             IngestionJobEntity job,
             String triggerType,
             ExternalFetchRequest request,
+            String exchange,
             URI requestUri) {
         Map<String, Object> query =
                 Map.of(
                         "operation", request.operation().name(),
                         "provider", request.provider() == null ? "" : request.provider(),
                         "symbol", request.symbol() == null ? "" : request.symbol(),
+                        "exchange", exchange == null ? "" : exchange,
                         "startDate",
                                 request.startDate() == null ? "" : request.startDate().toString(),
                         "endDate", request.endDate() == null ? "" : request.endDate().toString(),

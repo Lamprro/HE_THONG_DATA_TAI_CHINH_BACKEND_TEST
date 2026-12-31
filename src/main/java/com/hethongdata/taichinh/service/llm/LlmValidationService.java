@@ -115,16 +115,44 @@ public class LlmValidationService {
                     if(!f.path(key).isNull() && !quoted.toString().contains(f.path(key).asText())) errors.add(key.toUpperCase()+"_NOT_IN_EVIDENCE");
             });
         }
+        if(statesNumberOutsideArticle(article,output)) errors.add("NUMBER_NOT_IN_ARTICLE");
         Set<String> impactCompanies=new HashSet<>();
         output.path("company_impacts").forEach(i->{ if(!impactCompanies.add(i.path("company_id").asText())) errors.add("DUPLICATE_COMPANY_IMPACT"); });
         return List.copyOf(errors);
+    }
+    private static final java.util.regex.Pattern NUMBER=java.util.regex.Pattern.compile("(?<![\\p{L}\\d])\\d+(?:[.,]\\d+)*");
+    private static final java.util.regex.Pattern UNIT=java.util.regex.Pattern.compile("\\s*(?:%|(?:phần trăm|tỷ|tỉ|triệu|nghìn|đồng|usd|vnd)\\b)",
+            java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.UNICODE_CASE|java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
+    /** Narrative text may only state numbers the article itself states; separators are ignored. */
+    private static boolean statesNumberOutsideArticle(JsonNode article,JsonNode output) {
+        Set<String> known=new HashSet<>();
+        var source=new StringBuilder(article.path("title").asText()).append('\n').append(article.path("sapo").asText())
+                .append('\n').append(article.path("published_at").asText());
+        article.path("segments").forEach(s->source.append('\n').append(s.path("text").asText()));
+        NUMBER.matcher(source).results().forEach(m->known.addAll(numberForms(m.group())));
+        var narrative=new StringBuilder(output.path("overview").asText());
+        output.path("sections").forEach(s->narrative.append('\n').append(s.path("heading").asText()).append('\n').append(s.path("content").asText()));
+        output.path("company_impacts").forEach(i->narrative.append('\n').append(i.path("rationale").asText()));
+        // A bare single digit is usually an ordinal or count ("quý 3"); with a unit it is a figure.
+        return NUMBER.matcher(narrative).results()
+                .filter(n->n.group().length()>1||UNIT.matcher(narrative).region(n.end(),narrative.length()).lookingAt())
+                .anyMatch(n->Collections.disjoint(known,numberForms(n.group())));
+    }
+    /** 1.250 may be a grouped 1250 or a decimal 1.25, so both readings count as the same number. */
+    private static Set<String> numberForms(String text) {
+        var forms=new HashSet<String>();
+        forms.add(new java.math.BigDecimal(text.replaceAll("[.,]","")).toPlainString());
+        int last=Math.max(text.lastIndexOf('.'),text.lastIndexOf(','));
+        if(last>0) forms.add(new java.math.BigDecimal(text.substring(0,last).replaceAll("[.,]","")+"."+text.substring(last+1))
+                .stripTrailingZeros().toPlainString());
+        return forms;
     }
     static List<String> executeNewsRule(String executor,LlmPromptCatalog.Template template,JsonNode input,JsonNode output) {
         if("LLM_RESPONSE_SCHEMA".equals(executor)) return LlmJson.validateSchema(template.responseSchema(),output);
         var all=newsResponseErrors(template,input,output);
         Set<String> names=switch(executor) {
             case "LLM_SOURCE_ID" -> Set.of("SOURCE_ARTICLE_MISMATCH");
-            case "LLM_EVIDENCE_QUOTES" -> Set.of("EVIDENCE_QUOTE_MISMATCH");
+            case "LLM_EVIDENCE_QUOTES" -> Set.of("EVIDENCE_QUOTE_MISMATCH","NUMBER_NOT_IN_ARTICLE");
             case "LLM_COMPANY_REFERENCES" -> Set.of("UNKNOWN_COMPANY");
             case "LLM_ANALYSIS_COMPLETENESS" -> Set.of("INSUFFICIENT_CONTENT","LIMITATIONS_REQUIRED","SECTIONS_REQUIRED");
             case "LLM_FINANCIAL_FACTS" -> Set.of("FACTS_STATUS_MISMATCH","FINANCIAL_VALUE_NOT_IN_EVIDENCE",

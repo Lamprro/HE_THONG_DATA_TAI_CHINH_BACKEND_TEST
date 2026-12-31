@@ -57,7 +57,7 @@ class MarketPriceDailyBackfillTests {
             ReflectionTestUtils.setField(run,"id",UUID.randomUUID());
             var version=DataVersionEntity.acceptedForRun("MARKET_PRICE",run.getId(),1,"hash");
             ReflectionTestUtils.setField(version,"id",UUID.randomUUID());
-            var body=json.createObjectNode().put("symbol","FPT").put("provider",source.getProvider()).put("schema_version","market_price.v1").put("count",100);
+            var body=json.createObjectNode().put("symbol","FPT").put("provider",source.getProvider()).put("schema_version","market_price.v1").put("price_unit","VND").put("count",100);
             var data=body.putArray("data");
             for(int i=0;i<100;i++)data.addObject().put("symbol","FPT").put("date",LocalDate.of(2016,1,1).plusDays(i).toString())
                     .put("open_price",close).put("high_price",close).put("low_price",close).put("close_price",close);

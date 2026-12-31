@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      # Legacy tests below use a shared DB. Isolated DB suites are explicit opt-in.
-      - run: mvn -B '-Dtest=!FinancialDataApplicationTests,!NewsPipelineIntegrationFlowTests,!RealDatabaseNewsFlowVerificationTest' verify
+      # Suites that need a database are skipped unless their environment flag is set.
+      - run: mvn -B verify
         env:
           FINANCIAL_TEST_REDIS_PORT: ${{ job.services.redis.ports[6379] }}

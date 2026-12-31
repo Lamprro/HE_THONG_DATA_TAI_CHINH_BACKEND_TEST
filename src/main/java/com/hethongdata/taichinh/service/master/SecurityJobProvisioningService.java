@@ -42,6 +42,16 @@ public class SecurityJobProvisioningService {
 
     @Transactional
     public int provision(SecurityEntity security) {
+        return provision(security, true);
+    }
+
+    /** Background safety net: creates missing jobs but never switches a disabled job back on. */
+    @Transactional
+    public int reconcile(SecurityEntity security) {
+        return provision(security, false);
+    }
+
+    private int provision(SecurityEntity security, boolean enableExisting) {
         ensureSources();
         List<JobDefinition> definitions = definitions(security);
         if (!Boolean.TRUE.equals(security.getIsActive())) {
@@ -50,6 +60,10 @@ public class SecurityJobProvisioningService {
             LOGGER.info("Deactivated {} ingestion jobs for inactive security {}", count, security.getSymbol());
             return count;
         }
+        definitions = definitions.stream()
+                .filter(definition -> dataSources.findEntityActiveByCode(definition.sourceCode()).isPresent())
+                .filter(definition -> enableExisting || !ingestionJobs.isDisabled(definition.code()))
+                .toList();
         definitions.forEach(
                 definition ->
                         ingestionJobs.upsert(
@@ -67,9 +81,9 @@ public class SecurityJobProvisioningService {
     }
 
     private void ensureSources() {
-        dataSources.upsert("VNSTOCK", "VnStock", "API", null, "vnstock", false, "UNKNOWN", true);
-        dataSources.upsert("VNDIRECT", "VNDirect", "API", null, "vndirect", false, "UNKNOWN", true);
-        dataSources.upsert("CAFEF", "CafeF", "API", null, "cafef", false, "UNKNOWN", true);
+        dataSources.ensure("VNSTOCK", "VnStock", "API", null, "vnstock", false, "UNKNOWN");
+        dataSources.ensure("VNDIRECT", "VNDirect", "API", null, "vndirect", false, "UNKNOWN");
+        dataSources.ensure("CAFEF", "CafeF", "API", null, "cafef", false, "UNKNOWN");
     }
 
     private List<JobDefinition> definitions(SecurityEntity security) {

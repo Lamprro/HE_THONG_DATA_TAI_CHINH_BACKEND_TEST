@@ -126,6 +126,7 @@ class ForecastPipelineIntegrationTests {
           + " FROM " + SCHEMA + ".financial_statements st, " + SCHEMA + ".financial_periods p, " + SCHEMA + ".securities sec"
           + " WHERE i.financial_statement_id=st.id AND st.financial_period_id=p.id"
           + " AND st.security_id=sec.id AND sec.symbol='FPT' AND p.end_date<='2026-09-30'");
+      seedMissingPriceRaws(s);
       com.hethongdata.taichinh.support.IsolatedSchemaSupport.detachSequences(c,SCHEMA);
       s.execute("CREATE SEQUENCE test_metric_ids START 1000000");
       s.execute(
@@ -170,6 +171,31 @@ class ForecastPipelineIntegrationTests {
         "spring.datasource.username", () -> CONFIG.getProperty("spring.datasource.username"));
     registry.add(
         "spring.datasource.password", () -> CONFIG.getProperty("spring.datasource.password"));
+  }
+
+  /**
+   * Reference databases may be cloned without raw bodies. Rebuild SYNTHETIC payloads from the copied FPT
+   * closes, in the private schema only, so price provenance can be checked. Existing raws are left alone.
+   */
+  private static void seedMissingPriceRaws(java.sql.Statement s) throws Exception {
+    s.execute("CREATE TEMP TABLE missing_raw AS SELECT m.raw_payload_id old_id,m.data_source_id,d.provider,"
+        + "gen_random_uuid() raw_id,gen_random_uuid() run_id,gen_random_uuid() version_id,"
+        + "jsonb_agg(jsonb_build_object('symbol','FPT','date',to_char(m.price_timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD'),"
+        + "'open_price',m.open_price,'high_price',m.high_price,'low_price',m.low_price,'close_price',m.close_price)"
+        + " ORDER BY m.price_timestamp) data"
+        + " FROM market_prices m JOIN data_sources d ON d.id=m.data_source_id JOIN securities x ON x.id=m.security_id"
+        + " WHERE x.symbol='FPT' AND m.interval_code='1d' AND m.is_canonical"
+        + " AND NOT EXISTS (SELECT 1 FROM raw_payloads r WHERE r.id=m.raw_payload_id)"
+        + " GROUP BY m.raw_payload_id,m.data_source_id,d.provider");
+    s.execute("INSERT INTO raw_payloads(id,ingestion_run_id,data_source_id,entity_type,source_symbol,content_type,payload,fetched_at)"
+        + " SELECT raw_id,run_id,data_source_id,'OHLCV','FPT','application/json',jsonb_build_object("
+        + "'schema_version','market_price.v1','price_unit','VND','provider',provider,'symbol','FPT',"
+        + "'count',jsonb_array_length(data),'data',data),now() FROM missing_raw");
+    s.execute("INSERT INTO data_versions(id,data_domain,version_code,status,ingestion_run_id,activated_at)"
+        + " SELECT version_id,'MARKET_PRICE','fixture-'||version_id,'ACTIVATED',run_id,now() FROM missing_raw");
+    s.execute("UPDATE market_prices m SET raw_payload_id=f.raw_id,data_version_id=f.version_id FROM missing_raw f,securities x"
+        + " WHERE x.id=m.security_id AND x.symbol='FPT' AND m.interval_code='1d' AND m.is_canonical"
+        + " AND m.raw_payload_id IS NOT DISTINCT FROM f.old_id AND m.data_source_id=f.data_source_id");
   }
 
   @AfterAll
@@ -222,8 +248,11 @@ class ForecastPipelineIntegrationTests {
             });
   }
 
+  @Autowired org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor background;
+
   @BeforeEach
   void setup() throws Exception {
+    background.destroy(); // Background polls would use the Redis mock while it is being stubbed.
     doReturn(false).when(redis).hasKey(org.mockito.ArgumentMatchers.anyString());
     doReturn(schedulerSettings).when(redis).opsForHash();
     db.update("DELETE FROM validation_results");

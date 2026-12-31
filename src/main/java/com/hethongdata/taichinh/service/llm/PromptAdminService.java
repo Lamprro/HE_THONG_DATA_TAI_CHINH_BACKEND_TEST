@@ -5,6 +5,7 @@ import static com.hethongdata.taichinh.security.SecurityConfiguration.currentAct
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.repository.jpa.llm.PromptTemplateJpaRepository;
+import com.hethongdata.taichinh.service.admin.AdminChangeLog;
 import com.hethongdata.taichinh.service.ingestion.ChecksumService;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -18,13 +19,16 @@ public class PromptAdminService {
   private final PromptTemplateJpaRepository repository;
   private final ObjectMapper json;
   private final ChecksumService hashes;
+  private final AdminChangeLog changes;
 
   public PromptAdminService(PromptTemplateJpaRepository repository,
       ObjectMapper json,
-      ChecksumService hashes) {
+      ChecksumService hashes,
+      AdminChangeLog changes) {
     this.repository = repository;
     this.json = json;
     this.hashes = hashes;
+    this.changes = changes;
   }
 
   public List<Map<String, Object>> prompts() {
@@ -60,18 +64,23 @@ public class PromptAdminService {
     if (n != 1) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Prompt version already exists; existing versions are immutable");
     }
+    var created = Map.<String, Object>of("id", id, "version", version, "enabled", false, "checksum", checksum);
+    changes.record("PROMPT_CREATE", "prompt:" + id, reason, Map.of("basedOnId", basedOnId), created);
     LOG.info("Admin {} created prompt version {}", currentActor(), id);
-    return Map.of("id", id, "version", version, "enabled", false, "checksum", checksum);
+    return created;
   }
 
   @Transactional
   public Map<String, Object> setPromptEnabled(UUID id, boolean enabled, String reason) {
     String task = prompt(id).path("task_code").asText();
     repository.lockPrompt(task);
+    boolean before = prompt(id).path("enabled").asBoolean();
     if (enabled) {
       repository.disableTaskPrompts(task);
     }
     repository.setEnabled(id, enabled);
+    changes.record("PROMPT_ENABLE", "prompt:" + id, reason, Map.of("enabled", before),
+        Map.of("taskCode", task, "enabled", enabled));
     LOG.info("Admin {} set prompt {} enabled={}", currentActor(), id, enabled);
     return Map.of("id", id, "enabled", enabled);
   }

@@ -191,8 +191,10 @@ public class AdminCommandService {
 
   public CommandResponse acknowledge(UUID id,String note) {
     if(note==null || note.isBlank() || note.length()>2000) throw new IllegalArgumentException("A review note is required");
-    int changed=repository.acknowledge(id, note);
-    if(changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only UNKNOWN commands can be acknowledged after checking native runs");
+    tx.executeWithoutResult(s -> {
+      if(repository.acknowledge(id, note)!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only UNKNOWN commands can be acknowledged after checking native runs");
+      recordDecision("COMMAND_ACKNOWLEDGE", id, note);
+    });
     events.changed(id);
     return find(id);
   }
@@ -201,10 +203,16 @@ public class AdminCommandService {
     CommandResponse cancelled = tx.execute(s -> {
       int n=repository.cancelQueued(id, reason);
       if(n!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only queued commands can be cancelled; running native work cannot be interrupted safely");
+      recordDecision("COMMAND_CANCEL", id, reason);
       return find(id);
     });
     events.changed(id);
     return cancelled;
+  }
+  /** The command keeps its submitter; whoever closed it gets a separate ledger row. */
+  private void recordDecision(String action, UUID id, String reason) {
+    String body=json.createObjectNode().put("commandId",id.toString()).toString();
+    repository.insertApplied(UUID.randomUUID(),hash(body),action,"command:"+id,reason,body,currentActor());
   }
   public CommandResponse retry(UUID id,UUID key,String reason,boolean reviewed) {
     requireReason(reason);

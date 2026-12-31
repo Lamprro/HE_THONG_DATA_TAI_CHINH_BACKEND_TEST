@@ -156,6 +156,10 @@ public class IngestionJobPersistenceService {
         ingestionJobs.save(entity);
     }
 
+    public boolean isDisabled(String code) {
+        return ingestionJobs.findByCodeIgnoreCase(code).filter(job -> !job.isActive()).isPresent();
+    }
+
     /** One-time initialization of every definition; inactive jobs retain their inactive status. */
     @Transactional
     public int initializeAllRetryBudgets(short maxRetries) {

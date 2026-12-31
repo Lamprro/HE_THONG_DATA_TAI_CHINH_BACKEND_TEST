@@ -120,7 +120,7 @@ class RealDatabaseNewsFlowVerificationTest {
 
         String uniqueArticleId = UUID.randomUUID().toString().substring(0, 8);
         String testUrl = "https://cafef.vn/real-db-fpt-business-results-" + uniqueArticleId + ".chn";
-        String initialContent = "Tập đoàn FPT công bố doanh thu chuyển đổi số tăng trưởng 35% trong quý 3 năm 2026. "
+        String initialContent = "Bài kiểm thử " + uniqueArticleId + ". Tập đoàn FPT công bố doanh thu chuyển đổi số tăng trưởng 35% trong quý 3 năm 2026. "
                 + "Khối công nghệ tiếp tục dẫn đầu tăng trưởng với sự đóng góp lớn từ các hợp đồng AI với đối tác Nhật Bản và Mỹ. "
                 + "Ban điều hành cho biết biên lợi nhuận ròng được duy trì ở mức cao nhờ tự động hóa quy trình nội bộ bằng AI. "
                 + "Dòng tiền kinh doanh thặng dư đảm bảo cổ tức tiền mặt cho cổ đông theo đúng kế hoạch đề ra.";

@@ -28,6 +28,19 @@ class MarketPricePayloadParserTests {
     }
 
     @Test
+    void normalizedContractWithoutItsUnitIsRefused() throws Exception {
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree("""
+                {"schema_version":"market_price.v1","symbol":"FPT","count":1,"data":[{
+                  "trading_date":"2026-09-18","open_price":100,"high_price":110,"low_price":99,"close_price":105}]}
+                """);
+        for (String unit : new String[] {null, "THOUSAND_VND"}) {
+            assertThatThrownBy(() -> parser.parse(payload.put("price_unit", unit), "OHLCV", "FPT", Instant.EPOCH))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("price_unit");
+        }
+        assertThat(parser.parse(payload.put("price_unit", "VND"), "OHLCV", "FPT", Instant.EPOCH).rows()).hasSize(1);
+    }
+
+    @Test
     void ohlcvUsesDailyTimestamp() throws Exception {
         var payload = json.readTree("""
                 {"symbol":"FPT","count":1,"data":[{
@@ -107,7 +120,7 @@ class MarketPricePayloadParserTests {
         assertThat(vndirectRow.tradingValue()).isEqualByComparingTo("749755960000");
 
         var normalized = json.readTree("""
-                {"schema_version":"market_price.v1","provider":"vndirect","dataset":"equity_ohlcv",
+                {"schema_version":"market_price.v1","price_unit":"VND","provider":"vndirect","dataset":"equity_ohlcv",
                  "symbol":"FPT","count":1,"data":[{
                   "symbol":"FPT","price_timestamp":"2026-08-28T00:00:00+07:00","interval_code":"1d",
                   "open_price":72200,"high_price":74000,"low_price":72200,"close_price":73200,"volume":1000

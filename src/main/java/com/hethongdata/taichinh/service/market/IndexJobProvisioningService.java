@@ -33,7 +33,7 @@ public class IndexJobProvisioningService {
 
     @Transactional
     public int seed() {
-        sources.upsert("VNSTOCK", "VnStock", "API", null, "vnstock", false, "UNKNOWN", true);
+        sources.ensure("VNSTOCK", "VnStock", "API", null, "vnstock", false, "UNKNOWN");
         seedIndices();
         for (String code : List.of("VNINDEX", "VN30", "HNXINDEX")) {
             collection("VNSTOCK_" + code + "_INDEX_OHLCV_DAILY", code, "INDEX_OHLCV",

@@ -53,6 +53,20 @@ class PythonResponseLimitTests {
         reject();
     }
 
+    @Test void quarterlyRatioJobAsksForQuarterlyData() {
+        assertThat(adapter().resolveUri(new ExternalFetchRequest(ExternalOperation.RATIO, "vnstock", "FPT", null, null, null,
+                Map.of("period", "quarter"))).toString()).endsWith("/api/v1/vnstock/equities/FPT/ratio?period=quarter");
+        assertThat(adapter().resolveUri(new ExternalFetchRequest(ExternalOperation.RATIO, "vndirect", "FPT", null, null, null,
+                Map.of())).toString()).endsWith("/api/v1/vndirect/equities/FPT/ratios");
+    }
+
+    @Test void gatewayStatusKeepsTimeoutApartFromBadSourceData() {
+        assertThat(ExternalErrorCategory.fromHttpStatus(504)).isEqualTo(ExternalErrorCategory.TIMEOUT);
+        assertThat(ExternalErrorCategory.fromHttpStatus(502)).isEqualTo(ExternalErrorCategory.UPSTREAM_SERVER);
+        assertThat(ExternalErrorCategory.fromHttpStatus(429)).isEqualTo(ExternalErrorCategory.RATE_LIMIT);
+        assertThat(ExternalErrorCategory.fromHttpStatus(422)).isEqualTo(ExternalErrorCategory.UPSTREAM_CLIENT);
+    }
+
     @Test void kbsAndCafeFOnlySupportIndexOhlcv() {
         var adapter = adapter();
         for (String provider : new String[]{"kbs", "cafef"}) {

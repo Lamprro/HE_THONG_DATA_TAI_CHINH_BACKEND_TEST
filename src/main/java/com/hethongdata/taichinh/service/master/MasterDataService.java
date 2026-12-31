@@ -195,7 +195,7 @@ public class MasterDataService {
     public int reconcileActiveSecurities() {
         LOGGER.info("Starting reconciliation of all active securities");
         int count = securities.findByIsActiveTrueOrderBySymbolAsc().stream()
-                .mapToInt(jobProvisioning::provision)
+                .mapToInt(jobProvisioning::reconcile)
                 .sum();
         LOGGER.info("Reconciliation completed: synchronized {} jobs across active securities", count);
         return count;

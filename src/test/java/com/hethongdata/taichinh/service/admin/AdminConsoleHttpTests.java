@@ -73,6 +73,7 @@ class AdminConsoleHttpTests {
     @Autowired PasswordEncoder passwords;
     @MockitoBean RoleJpaRepository roles;
     @MockitoBean AccountJpaRepository accounts;
+    @MockitoBean AdminChangeLog changes;
     @MockitoBean AdminConsoleReadService reads;
     @MockitoBean com.hethongdata.taichinh.service.validation.ValidationJobService validationJobs;
     @MockitoBean com.hethongdata.taichinh.service.validation.ValidationRuleCatalogService ruleCatalog;
@@ -117,6 +118,8 @@ class AdminConsoleHttpTests {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(url)
                 .header("Authorization", OPERATOR).contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.visible").value(true));
+        verify(changes).record("LOCAL_AI_VISIBILITY", "local-ai:research-v1:VNM", "Local AI publication changed",
+                Map.of("visible", false), Map.of("visible", true));
     }
 
     @Test
@@ -176,6 +179,8 @@ class AdminConsoleHttpTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(true));
         verify(schedulerSettings).put("financial:schedulers:enabled", "ingestion", "true");
+        verify(changes).record("SCHEDULER_SET", "scheduler:ingestion", "Scheduler switch changed",
+                Map.of("enabled", false), Map.of("enabled", true));
         when(schedulerSettings.entries("financial:schedulers:enabled")).thenReturn(Map.of("ingestion", "true"));
         mvc.perform(get(runtime).header("Authorization", OPERATOR)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.schedulers.ingestion.enabled").value(true))

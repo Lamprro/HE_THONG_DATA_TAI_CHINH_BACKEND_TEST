@@ -76,7 +76,7 @@ public class IngestionJobCatalogService {
     }
 
     private void source(String code, String name, String provider) {
-        dataSources.upsert(code, name, "API", null, provider, false, "UNKNOWN", true);
+        dataSources.ensure(code, name, "API", null, provider, false, "UNKNOWN");
     }
 
     private void upsert(JobDefinition definition) {

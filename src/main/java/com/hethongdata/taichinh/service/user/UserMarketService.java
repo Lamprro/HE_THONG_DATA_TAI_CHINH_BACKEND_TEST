@@ -162,7 +162,7 @@ public class UserMarketService {
     var range = window(from, to, 10, 30);
     var securityId = UUID.fromString(read.resolve(symbol, exchange).get("id").toString());
     return publicPage(marketRepo.queryForeign(securityId, range.from(), range.to(), pageRequest(page, size, 100)),
-        "Activated canonical source observations only. Source volume contract is SHARES. Missing buy/sell volume stays null; absence of a day does not mean zero.");
+        "Activated canonical source observations only. Volumes are SHARES; buyValue/sellValue are VND as reported by CafeF and null for other sources. Missing buy/sell stays null; absence of a day does not mean zero.");
   }
 
   public Page<Map<String,Object>> reference(String symbol,String exchange,LocalDate from,LocalDate to,int page,int size) {

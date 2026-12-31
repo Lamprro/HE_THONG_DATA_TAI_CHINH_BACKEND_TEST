@@ -634,6 +634,14 @@ class ReadSideHttpIsolatedIntegrationTests {
     assertThat(firstPage.get(0).path("volumeUnit").asText()).isEqualTo("SHARES");
     assertThat(last.path("tradingDate").asText()).isEqualTo("2026-06-03");
     assertThat(last.get("sellVolume").isNull()).isTrue();
+    assertThat(firstPage.get(0).get("buyValue").isNull()).isTrue();
+    var cafef = batch("SECURITY_FOREIGN", "SECURITY_FOREIGN", "ACTIVATED", CAFEF, hose, json.createObjectNode());
+    db.update("insert into security_foreign_observations(id,security_id,trading_date,data_source_id,raw_payload_id,data_version_id,buy_volume,source_observed_at,source_record,is_canonical) "
+            + "values (?,?,'2026-07-01',?,?,?,2300,now(),'{\"GtMua\": 14145000, \"GtBan\": null}',true)", UUID.randomUUID(), hose.id(), CAFEF, cafef[0], cafef[1]);
+    var valued = only(get("/api/v1/securities/" + hose.symbol() + "/foreign-trades?exchange=HOSE&from=2026-07-01&to=2026-07-01").path("items"));
+    number(valued.path("buyValue"), "14145000");
+    assertThat(valued.get("sellValue").isNull()).isTrue();
+    assertThat(valued.path("valueUnit").asText()).isEqualTo("VND");
     assertThat(get("/api/v1/securities/" + hose.symbol() + "/foreign-trades?exchange=HNX&from=2026-06-01&to=2026-06-30").path("items")).isEmpty();
 
     var secondReference = batch("SECURITY_REFERENCE", "SECURITY_REFERENCE", "ACTIVATED", CAFEF, hose, json.createObjectNode());

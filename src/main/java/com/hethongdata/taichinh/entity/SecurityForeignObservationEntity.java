@@ -35,6 +35,10 @@ public class SecurityForeignObservationEntity {
     @Column(name = "sell_volume")
     private BigDecimal sellVolume;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "source_record", columnDefinition = "jsonb")
+    private com.fasterxml.jackson.databind.JsonNode sourceRecord;
+
     @Column(name = "source_observed_at")
     private Instant sourceObservedAt;
 

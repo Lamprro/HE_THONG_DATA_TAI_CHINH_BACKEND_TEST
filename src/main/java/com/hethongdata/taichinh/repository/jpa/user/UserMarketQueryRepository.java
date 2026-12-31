@@ -328,7 +328,10 @@ public interface UserMarketQueryRepository extends JpaRepository<MarketPriceEnti
 
     @Query(value = """
         SELECT f.id as id, f.tradingDate as tradingDate, f.buyVolume as buyVolume,
-            f.sellVolume as sellVolume, 'SHARES' as volumeUnit, f.sourceObservedAt as sourceObservedAt,
+            f.sellVolume as sellVolume, 'SHARES' as volumeUnit,
+            case when d.code = 'CAFEF' then cast(cast(function('jsonb_extract_path_text', f.sourceRecord, 'GtMua') as string) as BigDecimal) end as buyValue,
+            case when d.code = 'CAFEF' then cast(cast(function('jsonb_extract_path_text', f.sourceRecord, 'GtBan') as string) as BigDecimal) end as sellValue,
+            'VND' as valueUnit, f.sourceObservedAt as sourceObservedAt,
             f.createdAt as storedAt, d.code as sourceCode, f.dataVersionId as versionId
         FROM SecurityForeignObservationEntity f
         JOIN DataSourceEntity d on d.id = f.dataSourceId

@@ -11,7 +11,10 @@ import com.hethongdata.taichinh.repository.jpa.account.UserWatchlistItemJpaRepos
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.UnaryOperator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -40,6 +43,15 @@ public class UserWatchlistService {
             end
             return 0
             """, Long.class);
+    // Store a change only on top of the exact JSON it was computed from ("" when there was none).
+    private static final DefaultRedisScript<Long> REPLACE_GUEST = new DefaultRedisScript<>("""
+            if (redis.call('GET', KEYS[1]) or '') == ARGV[1] then
+                redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+                return 1
+            end
+            return 0
+            """, Long.class);
+    private static final int GUEST_WRITE_ATTEMPTS = 50;
     private static final TypeReference<List<WatchlistItem>> ITEM_LIST_TYPE = new TypeReference<>() {};
 
     private final AccountJpaRepository accounts;
@@ -203,21 +215,23 @@ public class UserWatchlistService {
         if (guestId == null) {
             return new WatchlistResponse("GUEST", GUEST_TTL_DAYS, List.of());
         }
-        return new WatchlistResponse("GUEST", GUEST_TTL_DAYS, loadGuestItems(guestId, true));
+        return new WatchlistResponse("GUEST", GUEST_TTL_DAYS, loadGuestItems(guestId));
     }
 
     public GuestWriteResult addGuestItem(String guestCookie, WatchlistItem input) {
         UUID guestId = Optional.ofNullable(parseUuid(guestCookie)).orElseGet(UUID::randomUUID);
-        List<WatchlistItem> current = new ArrayList<>(loadGuestItems(guestId, false));
         WatchlistItem normalized = normalize(input);
-        boolean exists = current.stream().anyMatch(row -> row.symbol().equals(normalized.symbol()) && row.exchange().equals(normalized.exchange()));
-        if (!exists) {
-            if (current.size() >= MAX_ITEMS) {
+        List<WatchlistItem> current = updateGuestItems(guestId, stored -> {
+            if (stored.stream().anyMatch(row -> row.symbol().equals(normalized.symbol()) && row.exchange().equals(normalized.exchange()))) {
+                return stored;
+            }
+            if (stored.size() >= MAX_ITEMS) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The watchlist limit of 100 symbols has been reached.");
             }
-            current.add(normalized);
-        }
-        saveGuestItems(guestId, current);
+            List<WatchlistItem> next = new ArrayList<>(stored);
+            next.add(normalized);
+            return next;
+        });
         return new GuestWriteResult(guestId.toString(), new WatchlistResponse("GUEST", GUEST_TTL_DAYS, current));
     }
 
@@ -228,10 +242,9 @@ public class UserWatchlistService {
         }
         String normSymbol = symbol.trim().toUpperCase(Locale.ROOT);
         String normExchange = exchange.trim().toUpperCase(Locale.ROOT);
-        List<WatchlistItem> next = loadGuestItems(guestId, false).stream()
+        List<WatchlistItem> next = updateGuestItems(guestId, stored -> stored.stream()
                 .filter(row -> !(row.symbol().equals(normSymbol) && row.exchange().equals(normExchange)))
-                .toList();
-        saveGuestItems(guestId, next);
+                .toList());
         return new GuestWriteResult(guestId.toString(), new WatchlistResponse("GUEST", GUEST_TTL_DAYS, next));
     }
 
@@ -261,13 +274,11 @@ public class UserWatchlistService {
                 .toList();
     }
 
-    private List<WatchlistItem> loadGuestItems(UUID guestId, boolean refreshTtl) {
+    private List<WatchlistItem> loadGuestItems(UUID guestId) {
         String key = GUEST_REDIS_PREFIX + guestId;
         String raw = redis.opsForValue().get(key);
         if (raw == null || raw.isBlank()) return List.of();
-        if (refreshTtl) {
-            redis.expire(key, GUEST_TTL);
-        }
+        redis.expire(key, GUEST_TTL);
         return decodeGuestItems(raw);
     }
 
@@ -278,6 +289,25 @@ public class UserWatchlistService {
         } catch (Exception ex) {
             return List.of();
         }
+    }
+
+    /** Applies a change without losing one made by a concurrent request on the same guest cookie. */
+    private List<WatchlistItem> updateGuestItems(UUID guestId, UnaryOperator<List<WatchlistItem>> change) {
+        String key = GUEST_REDIS_PREFIX + guestId;
+        for (int attempt = 0; attempt < GUEST_WRITE_ATTEMPTS; attempt++) {
+            String raw = redis.opsForValue().get(key);
+            List<WatchlistItem> next = change.apply(decodeGuestItems(raw));
+            try {
+                if (Long.valueOf(1L).equals(redis.execute(REPLACE_GUEST, List.of(key),
+                        raw == null ? "" : raw, json.writeValueAsString(next), String.valueOf(GUEST_TTL.toSeconds())))) {
+                    return next;
+                }
+            } catch (Exception ex) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not save the guest watchlist session.");
+            }
+            LockSupport.parkNanos(ThreadLocalRandom.current().nextLong(1_000_000L, 5_000_000L));
+        }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The guest watchlist is busy. Please retry.");
     }
 
     private void saveGuestItems(UUID guestId, List<WatchlistItem> list) {

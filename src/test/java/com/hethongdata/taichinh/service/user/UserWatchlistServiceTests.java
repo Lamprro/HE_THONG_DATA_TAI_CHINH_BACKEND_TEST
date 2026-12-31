@@ -20,6 +20,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -32,6 +33,7 @@ class UserWatchlistServiceTests {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ValueOperations<String, String> ops = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(ops);
+        when(redis.execute(any(RedisScript.class), anyList(), any(Object[].class))).thenReturn(1L);
 
         UserWatchlistService service = new UserWatchlistService(accounts, items, redis, new ObjectMapper());
         var added = service.addGuestItem(null, new WatchlistItem("fpt", "hose", "FPT Corp"));
@@ -40,7 +42,8 @@ class UserWatchlistServiceTests {
         assertThat(added.response().mode()).isEqualTo("GUEST");
         assertThat(added.response().ttlDays()).isEqualTo(7);
         assertThat(added.response().items()).containsExactly(new WatchlistItem("FPT", "HOSE", "FPT Corp"));
-        verify(ops).set(eq("financial:watchlist:guest:" + added.guestId()), any(String.class), eq(Duration.ofDays(7)));
+        verify(redis).execute(any(RedisScript.class), eq(List.of("financial:watchlist:guest:" + added.guestId())),
+                eq(""), any(String.class), eq(String.valueOf(Duration.ofDays(7).toSeconds())));
     }
 
     @Test

@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Operation;
+import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Visibility;
 import com.hethongdata.taichinh.service.admin.AdminChangeLog;
 import com.hethongdata.taichinh.service.user.LocalAiPublicationService;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
@@ -18,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 class LocalAiRefusalTests {
     private static final String TOKEN = "fixture-service-credential";
     private final Principal operator = () -> "operator";
+    private final LocalAiPublicationService publications = mock(LocalAiPublicationService.class);
+    private final AdminChangeLog changes = mock(AdminChangeLog.class);
     private HttpServer server;
     private LocalAiAdminController controller;
     private volatile int status;
@@ -37,7 +42,7 @@ class LocalAiRefusalTests {
         server.start();
         controller = new LocalAiAdminController(RestClient.builder(),
                 "http://127.0.0.1:" + server.getAddress().getPort(), TOKEN,
-                mock(LocalAiPublicationService.class), mock(AdminChangeLog.class));
+                publications, changes);
     }
 
     @AfterEach
@@ -71,6 +76,26 @@ class LocalAiRefusalTests {
         assertThat(refused(400, "{\"detail\":\"" + "word ".repeat(200) + "\"}").getReason()).hasSizeLessThan(240);
         assertThat(refused(400, "<html>proxy</html>").getReason()).isEqualTo("Invalid Local AI request");
         assertThat(refused(400, "").getReason()).isEqualTo("Invalid Local AI request");
+    }
+
+    @Test
+    void aSavedForecastIsShownAgainOnlyWhenItsPackagePassesTheGate() {
+        var security = UUID.randomUUID();
+        when(publications.security("ACB", "HOSE")).thenReturn(security);
+        when(publications.restore(security, "suite-v2", "operator")).thenReturn(true);
+        status = 400;
+        body = "{\"detail\":\"SUITE_GATE_FAILED: direction_h1\"}";
+        var refusal = catchThrowableOfType(ResponseStatusException.class,
+                () -> controller.setVisibility("suite-v2", "ACB", new Visibility(true), operator, "HOSE"));
+        assertThat(refusal.getReason()).isEqualTo("Invalid Local AI request: SUITE_GATE_FAILED: direction_h1");
+        verify(publications, never()).restore(security, "suite-v2", "operator");
+
+        status = 200;
+        body = "{\"status\":\"PASSED\"}";
+        when(publications.visible(security, "suite-v2")).thenReturn(false, true);
+        assertThat(controller.setVisibility("suite-v2", "ACB", new Visibility(true), operator, "HOSE").visible()).isTrue();
+        verify(changes).record("LOCAL_AI_VISIBILITY", "local-ai:suite-v2:ACB", "Local AI publication changed",
+                Map.of("visible", false), Map.of("visible", true));
     }
 
     @Test

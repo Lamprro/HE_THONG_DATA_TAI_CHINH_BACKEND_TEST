@@ -43,6 +43,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -114,13 +115,12 @@ class AdminConsoleHttpTests {
                 .header("Authorization", "Bearer " + TestJwt.accessToken("viewer", "USER"))
                 .contentType("application/json").content(body)).andExpect(status().isForbidden());
         when(publications.security("VNM", "HOSE")).thenReturn(key);
-        when(publications.visible(key,"research-v1")).thenReturn(false,true);
-        when(publications.restore(key,"research-v1","operator")).thenReturn(true);
+        when(publications.visible(key,"research-v1")).thenReturn(false);
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(url)
                 .header("Authorization", OPERATOR).contentType("application/json").content(body))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.visible").value(true));
-        verify(changes).record("LOCAL_AI_VISIBILITY", "local-ai:research-v1:VNM", "Local AI publication changed",
-                Map.of("visible", false), Map.of("visible", true));
+                .andExpect(status().isServiceUnavailable());
+        // The package gate could not be checked, so nothing saved is shown.
+        verify(publications, never()).restore(key,"research-v1","operator");
     }
 
     @Test

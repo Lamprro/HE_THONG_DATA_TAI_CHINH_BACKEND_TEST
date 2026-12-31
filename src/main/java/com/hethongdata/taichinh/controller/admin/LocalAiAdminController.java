@@ -122,10 +122,14 @@ public class LocalAiAdminController {
         boolean before = publications.visible(security, version);
         if (!request.visible()) {
             publications.hide(security, version, principal.getName());
-        } else if (!before && !publications.restore(security, version, principal.getName())) {
-            if (exchange != null)
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No saved forecast for this symbol and exchange");
-            publications.show(security, version, ticker, marketPrediction(version, ticker), principal.getName());
+        } else if (!before) {
+            // A forecast saved earlier must meet today's package gate before it is shown again.
+            call(HttpMethod.GET, "/api/market-suite/" + version + "/gate", null);
+            if (!publications.restore(security, version, principal.getName())) {
+                if (exchange != null)
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No saved forecast for this symbol and exchange");
+                publications.show(security, version, ticker, marketPrediction(version, ticker), principal.getName());
+            }
         }
         boolean after = publications.visible(security, version);
         changes.record("LOCAL_AI_VISIBILITY", "local-ai:" + version + ":" + ticker, "Local AI publication changed",

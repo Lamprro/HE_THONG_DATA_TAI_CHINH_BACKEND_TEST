@@ -57,6 +57,7 @@ public class FinancialMetricWorkflowService {
     }
     private IngestionExecutionResponse executeCandidates(IngestionJobEntity job,String trigger,java.util.List<com.hethongdata.taichinh.entity.validation.DataVersionEntity> candidates) {
         UUID last=null;int rejected=0;
+        com.hethongdata.taichinh.service.ingestion.IngestionExecutionException technicalFailure=null;
         if (candidates.isEmpty()) {
             var run=runs.startInternalBatch(job.getDataSource(),job,trigger,WORKFLOW);
             writes.noWork(run);last=run.getId();
@@ -65,10 +66,12 @@ public class FinancialMetricWorkflowService {
             var run=runs.startInternalBatch(job.getDataSource(),job,trigger,WORKFLOW);last=run.getId();
             try {writes.build(v.getId(),run);}
             catch (RuntimeException e) {
-                runs.markFailed(run,"PROTOCOL",null,WORKFLOW+" failed for version "+v.getId());
+                var failure=runs.markBuildFailed(run,WORKFLOW,v.getId(),e);
+                if (failure!=null) technicalFailure=failure;
                 lifecycle.rejectBuildFailure(v.getId(),WORKFLOW,e);rejected++;
             }
         }
+        if (technicalFailure!=null) throw technicalFailure;
         return new IngestionExecutionResponse(last,null,rejected==0?"SUCCESS":"COMPLETED_WITH_REJECTIONS",200,"application/json",null,false);
     }
 

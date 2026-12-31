@@ -2,6 +2,7 @@ package com.hethongdata.taichinh.service.ingestion;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hethongdata.taichinh.application.port.error.ExternalErrorCategory;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchRequest;
 import com.hethongdata.taichinh.application.port.model.ExternalFetchResponse;
 import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionRunResponse;
@@ -25,6 +26,7 @@ import java.util.UUID;
 public class IngestionRunPersistenceService {
 
     private final IngestionRunJpaRepository ingestionRuns;
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(IngestionRunPersistenceService.class);
     private final ObjectMapper objectMapper;
 
     public IngestionRunPersistenceService(
@@ -112,6 +114,22 @@ public class IngestionRunPersistenceService {
         ingestionRuns.save(run);
     }
 
+    /**
+     * Closes a failed build run. Returns null when the data itself was refused, otherwise the technical
+     * failure the caller must raise once the remaining versions have been handled.
+     */
+    public IngestionExecutionException markBuildFailed(
+            IngestionRunEntity run, String workflow, UUID versionId, RuntimeException failure) {
+        boolean technical = BuildFailure.technical(failure);
+        String message = workflow + (technical ? " failed for version " : " rejected version ") + versionId
+                + ": " + BuildFailure.describe(failure) + (technical ? " (trace " + run.getId() + ")" : "");
+        if (technical) LOGGER.error("Build run {} of {} failed for version {}", run.getId(), workflow, versionId, failure);
+        else LOGGER.warn(message);
+        markFailed(run, technical ? ExternalErrorCategory.INTERNAL_ERROR.name() : "DATA_REJECTED", null, message);
+        return technical ? new IngestionExecutionException(
+                run.getId(), ExternalErrorCategory.INTERNAL_ERROR, null, message, failure) : null;
+    }
+
     @Transactional
     public void markFailedResponse(
             IngestionRunEntity run,
@@ -119,7 +137,8 @@ public class IngestionRunPersistenceService {
             ExternalFetchResponse response,
             JsonNode responseJson,
             String responseText,
-            String message) {
+            String message,
+            int upstreamStatus) {
         run.markFailed(
                 response.httpStatus(),
                 response.contentType(),
@@ -127,7 +146,7 @@ public class IngestionRunPersistenceService {
                 responseJson,
                 responseText,
                 abbreviate(message, 4000),
-                objectMapper.valueToTree(Map.of("phase", 1, "errorCategory", category)),
+                objectMapper.valueToTree(Map.of("phase", 1, "errorCategory", category, "upstreamStatus", upstreamStatus)),
                 Instant.now());
         ingestionRuns.save(run);
     }

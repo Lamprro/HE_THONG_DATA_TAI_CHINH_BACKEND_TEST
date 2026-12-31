@@ -77,7 +77,9 @@ public class AdminPipelineService {
     result.put("stage","BUILDING"); progress.accept(result.deepCopy());
     var build=jobs.runVersion(definition.getId(),version.get().getId());
     result.set("build",json.valueToTree(build));
-    String status=versions.findById(version.get().getId()).orElseThrow().getStatus();
+    var built=versions.findById(version.get().getId()).orElseThrow();
+    String status=built.getStatus();
+    if("REJECTED".equals(status)) result.put("reason",built.getNotes());
     result.put("status", status).put("stage",
         "PENDING_REVIEW".equals(status) ? "WAITING_FOR_SOURCE_REVIEW" : "COMPLETE");
     progress.accept(result.deepCopy());

@@ -45,6 +45,7 @@ public class IngestionService {
     private static final Logger LOGGER = LoggerFactory.getLogger(IngestionService.class);
     private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {};
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private java.time.Clock clock = java.time.Clock.systemUTC();
 
     private final ExternalFinancialDataPort externalFinancialDataPort;
     private final DataSourcePersistenceService dataSourcePersistence;
@@ -157,9 +158,11 @@ public class IngestionService {
         try {
             ExternalFetchResponse response = externalFinancialDataPort.fetch(request);
             if (!response.isSuccessful()) {
-                ExternalErrorCategory category = ExternalErrorCategory.fromHttpStatus(response.httpStatus());
                 ParsedBody errorBody = parseDiagnosticBody(response);
-                String message = "Upstream returned HTTP " + response.httpStatus();
+                int upstreamStatus = sourceStatus(errorBody.json(), response.httpStatus());
+                ExternalErrorCategory category = rateLimited(errorBody.json())
+                        ? ExternalErrorCategory.RATE_LIMIT : ExternalErrorCategory.fromHttpStatus(upstreamStatus);
+                String message = "Upstream returned HTTP " + upstreamStatus;
                 LOGGER.warn(
                         "Ingestion run {} upstream rejected: status={}, category={}, message={}",
                         runId,
@@ -172,9 +175,10 @@ public class IngestionService {
                         response,
                         errorBody.json(),
                         errorBody.text(),
-                        message);
+                        message,
+                        upstreamStatus);
                 throw new IngestionExecutionException(
-                        runId, category, response.httpStatus(), message, null);
+                        runId, category, upstreamStatus, message, null);
             }
 
             ParsedBody parsedBody = parseBody(response);
@@ -263,13 +267,13 @@ public class IngestionService {
         LocalDate startDate = parseDate(optionalText(config, "startDate"));
         LocalDate endDate = parseDate(optionalText(config, "endDate"));
         if (operation == ExternalOperation.MACRO_OBSERVATIONS && endDate == null) {
-            endDate = LocalDate.now(VIETNAM_ZONE);
+            endDate = LocalDate.now(clock.withZone(VIETNAM_ZONE));
         }
         Integer lookbackDays = optionalPositiveInt(config, "lookbackDays");
         if (lookbackDays != null) {
             // A scheduled price job needs a moving window, not fixed calendar dates from its seed
             // definition.
-            endDate = LocalDate.now(VIETNAM_ZONE);
+            endDate = LocalDate.now(clock.withZone(VIETNAM_ZONE));
             startDate = endDate.minusDays(lookbackDays);
         }
         return new ExternalFetchRequest(
@@ -358,6 +362,18 @@ public class IngestionService {
         } catch (JsonProcessingException exception) {
             return new ParsedBody(null, response.rawBody());
         }
+    }
+
+    /** The gateway answers 502 for any source failure and names the source's own status as HTTP_nnn. */
+    private static int sourceStatus(JsonNode body, int gatewayStatus) {
+        String reason = body == null ? "" : body.path("detail").path("provider_error").asText();
+        return reason.matches("HTTP_[45]\\d\\d") ? Integer.parseInt(reason.substring(5)) : gatewayStatus;
+    }
+
+    /** SDK-backed sources report an exception name or code instead of a status. */
+    private static boolean rateLimited(JsonNode body) {
+        return body != null && body.path("detail").path("provider_error").asText()
+                .toUpperCase(Locale.ROOT).replace("_", "").contains("RATELIMIT");
     }
 
     private record ParsedBody(JsonNode json, String text) {}

@@ -5,6 +5,7 @@ import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionRe
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
+import com.hethongdata.taichinh.service.ingestion.IngestionExecutionException;
 import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
@@ -62,6 +63,7 @@ public class MarketPriceWorkflowService {
         UUID lastRunId = null;
         int rejected = 0;
         boolean pendingReview = false;
+        IngestionExecutionException technicalFailure = null;
         for (DataVersionEntity version : candidates) {
             IngestionRunEntity run = runs.startInternalBatch(job.getDataSource(), job, triggerType, WORKFLOW);
             lastRunId = run.getId();
@@ -73,12 +75,13 @@ public class MarketPriceWorkflowService {
                         WORKFLOW + " waiting for source review: " + version.getId());
                 pendingReview = true;
             } catch (RuntimeException exception) {
-                runs.markFailed(run, ExternalErrorCategory.PROTOCOL.name(), null,
-                        WORKFLOW + " failed for version " + version.getId());
+                IngestionExecutionException failure = runs.markBuildFailed(run, WORKFLOW, version.getId(), exception);
+                if (failure != null) technicalFailure = failure;
                 lifecycle.rejectBuildFailure(version.getId(), WORKFLOW, exception);
                 rejected++;
             }
         }
+        if (technicalFailure != null) throw technicalFailure;
         return response(lastRunId, rejected, pendingReview);
     }
 

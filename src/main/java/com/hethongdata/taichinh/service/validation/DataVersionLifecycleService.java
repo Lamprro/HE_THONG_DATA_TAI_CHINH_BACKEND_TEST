@@ -5,6 +5,7 @@ import java.util.List;
 import com.hethongdata.taichinh.dto.validation.ValidationDtos.DataVersionResponse;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.VersionSummary;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.HistoryPage;
+import com.hethongdata.taichinh.service.ingestion.BuildFailure;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
 import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
@@ -65,7 +66,7 @@ public class DataVersionLifecycleService {
         if (!"ACTIVE".equals(version.getStatus()) || version.getReviewedAt() != null) return;
         var rule = rules.findByCode(CROSS_SOURCE_RULE)
                 .orElseThrow(() -> new IllegalStateException("Cross-source validation rule is missing"));
-        results.save(ValidationResultEntity.create(rule.getId(), rule.getCode(), rule.getSeverity(),
+        results.save(ValidationResultEntity.forRule(rule,
                 version.getIngestionRunId(), conflict.rawId, "FAIL",
                 conflict.observed, conflict.expected, conflict.getMessage()));
         version.holdForReview(conflict.getMessage());
@@ -111,10 +112,8 @@ public class DataVersionLifecycleService {
         if (!"ACTIVE".equals(version.getStatus())) {
             return;
         }
-        String detail = failure == null || failure.getMessage() == null || failure.getMessage().isBlank()
-                ? "No error details available"
-                : failure.getMessage();
-        version.markRejected("Workflow " + workflow + " could not write data: " + detail);
+        if (BuildFailure.retryable(failure)) return;
+        version.markRejected("Workflow " + workflow + " could not write data: " + BuildFailure.describe(failure));
         versions.save(version);
     }
 

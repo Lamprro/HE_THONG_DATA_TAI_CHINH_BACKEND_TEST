@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.hethongdata.taichinh.application.port.error.ExternalErrorCategory;
 import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.DataSourceEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
@@ -258,7 +257,7 @@ class FinancialStatementBuildServiceTests {
                 .thenReturn(buildRun);
         when(rawPayloads.findByIngestionRunIdAndEntityTypeOrderByFetchedAtAsc(sourceRunId, "FINANCIAL_STATEMENT"))
                 .thenReturn(List.of(raw));
-        when(raw.getPayload()).thenReturn(objectMapper.readTree("{\"symbol\":\"FPT\",\"dataset\":\"cash_flow\",\"data\":{\"operating_cash_flow\":{\"2026-Q2\":1}}}"));
+        when(raw.getPayload()).thenReturn(objectMapper.readTree("{\"symbol\":\"FPT\",\"dataset\":\"cash_flow\",\"currency\":\"VND\",\"unit_scale\":1,\"data\":{\"operating_cash_flow\":{\"2026-Q2\":1}}}"));
         doThrow(new IllegalStateException("forced persistence failure"))
                 .when(writes)
                 .persist(eq(versionId), eq(buildRun), anyList());
@@ -270,11 +269,11 @@ class FinancialStatementBuildServiceTests {
 
         assertThat(response.status()).isEqualTo("COMPLETED_WITH_REJECTIONS");
         verify(runs)
-                .markFailed(
+                .markBuildFailed(
                         eq(buildRun),
-                        eq(ExternalErrorCategory.PROTOCOL.name()),
-                        isNull(),
-                        eq("FINANCIAL_STATEMENT_BUILD failed for version " + versionId));
+                        eq("FINANCIAL_STATEMENT_BUILD"),
+                        eq(versionId),
+                        org.mockito.ArgumentMatchers.any(IllegalStateException.class));
         verify(lifecycle)
                 .rejectBuildFailure(
                         eq(versionId),

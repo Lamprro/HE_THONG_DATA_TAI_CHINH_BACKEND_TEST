@@ -238,6 +238,16 @@ class AdminCommandIsolatedIntegrationTests {
     var result=service.find(command.id()); assertThat(result.status()).isEqualTo("FAILED");
     assertThat(result.resultJson().toString()).contains(run.toString(),"RATE_LIMIT","429");
   }
+  @Test void databaseErrorShowsASafeCauseAndTraceInsteadOfSql() {
+    UUID job=UUID.randomUUID();
+    when(jobs.runOnce(job)).thenThrow(new org.springframework.dao.DataIntegrityViolationException(
+        "could not execute statement [ERROR: value too long] [insert into ingestion_runs (id) values (?)]; SQL [insert into ingestion_runs]"));
+    var command=service.submit(request(UUID.randomUUID(),job,"Try job")); ReflectionTestUtils.invokeMethod(service,"work");
+    var result=service.find(command.id());
+    assertThat(result.status()).isEqualTo("FAILED");
+    assertThat(result.errorMessage()).contains("database refused","trace "+command.id()).doesNotContainIgnoringCase("insert into");
+    assertThat(result.resultJson().toString()).contains("traceId").doesNotContainIgnoringCase("insert into");
+  }
   @Test void browserPaginationFiltersAndDecimalsAreExactAndRawBodyIsExcluded() {
     UUID run=UUID.randomUUID();
     for(int i=0;i<7;i++) db.update("insert into ingestion_runs values (?,?,'FAILED',now(),cast('{\"secret\":\"hidden\"}' as jsonb),12345678901234567890.125)",UUID.randomUUID(),run);

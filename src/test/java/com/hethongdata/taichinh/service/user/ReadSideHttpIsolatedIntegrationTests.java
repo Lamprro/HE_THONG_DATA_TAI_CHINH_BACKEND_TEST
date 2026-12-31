@@ -122,7 +122,7 @@ class ReadSideHttpIsolatedIntegrationTests {
   }
 
   private UUID[] report(Listing owner, String dataset, String period, Map<String, String> items) {
-    return report(owner, VNDIRECT, dataset, period, null, null, items);
+    return report(owner, VNDIRECT, dataset, period, 1L, null, items);
   }
 
   private void calculate(Listing owner) {
@@ -345,7 +345,10 @@ class ReadSideHttpIsolatedIntegrationTests {
 
   @Test void unknownUnitScaleAndPeriodStayUnknown() {
     var owner = listing("UNK");
-    report(owner, CAFEF, "balance_sheet", "2026-Q2", null, null, Map.of("LIABILITIES", "60", "OWNERS_EQUITY", "40"));
+    var stored = report(owner, CAFEF, "balance_sheet", "2026-Q2", 1L, null, Map.of("LIABILITIES", "60", "OWNERS_EQUITY", "40"));
+    // Statements stored before the unit became mandatory stay public, with their unit shown as unknown.
+    db.update("update financial_statements set currency=null,unit_scale=null where data_version_id=?", stored[1]);
+    db.update("update financial_statement_items set unit=null where financial_statement_id in (select id from financial_statements where data_version_id=?)", stored[1]);
     String base = "/api/v1/securities/" + owner.symbol();
     var row = only(get(base + "/statements").path("items"));
     for (String field : List.of("currency", "unitScale", "publishedAt"))

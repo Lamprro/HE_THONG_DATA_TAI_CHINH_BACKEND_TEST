@@ -119,6 +119,16 @@ public class ValidationResultEntity {
         return entity;
     }
 
+    /** Keeps the rule as it was applied, so a later rule change does not rewrite old evidence. */
+    public static ValidationResultEntity forRule(
+            ValidationRuleEntity rule, UUID ingestionRunId, UUID rawPayloadId, String status,
+            String observedValue, String expectedValue, String message) {
+        var result = create(rule.getId(), rule.getCode(), rule.getSeverity(), ingestionRunId, rawPayloadId,
+                status, observedValue, expectedValue, message);
+        result.ruleSnapshot = rule.snapshot();
+        return result;
+    }
+
     public static ValidationResultEntity forLlmOutput(
             Long ruleId, String ruleCode, String severity, UUID runId, UUID roundId, String status,
             com.fasterxml.jackson.databind.JsonNode snapshot, String observedValue, String message) {

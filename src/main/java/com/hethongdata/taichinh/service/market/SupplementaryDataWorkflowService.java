@@ -28,12 +28,14 @@ public class SupplementaryDataWorkflowService {
     }
     private IngestionExecutionResponse executeCandidates(IngestionJobEntity job,String trigger,String domain,List<com.hethongdata.taichinh.entity.validation.DataVersionEntity> candidates) {
         UUID last=null;int rejected=0;
+        com.hethongdata.taichinh.service.ingestion.IngestionExecutionException technicalFailure=null;
         if(candidates.isEmpty()) {var run=runs.startInternalBatch(job.getDataSource(),job,trigger,job.getCode());writes.noWork(run);last=run.getId();}
         for(var version:candidates) {
             var run=runs.startInternalBatch(job.getDataSource(),job,trigger,job.getCode());last=run.getId();
             try {writes.build(version.getId(),domain,run);}
-            catch(RuntimeException e) {runs.markFailed(run,"PROTOCOL",null,job.getCode()+" failed for "+version.getId());lifecycle.rejectBuildFailure(version.getId(),job.getCode(),e);rejected++;}
+            catch(RuntimeException e) {var failure=runs.markBuildFailed(run,job.getCode(),version.getId(),e);if(failure!=null) technicalFailure=failure;lifecycle.rejectBuildFailure(version.getId(),job.getCode(),e);rejected++;}
         }
+        if(technicalFailure!=null) throw technicalFailure;
         return new IngestionExecutionResponse(last,null,rejected==0?"SUCCESS":"COMPLETED_WITH_REJECTIONS",200,"application/json",null,false);
     }
 }

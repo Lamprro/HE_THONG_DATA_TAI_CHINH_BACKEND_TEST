@@ -7,6 +7,7 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
+import com.hethongdata.taichinh.service.ingestion.IngestionExecutionException;
 import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
@@ -82,6 +83,7 @@ public class FinancialStatementBuildService {
         UUID latestRunId = null;
         int rejected = 0;
         boolean pendingReview = false;
+        IngestionExecutionException technicalFailure = null;
         for (DataVersionEntity version : candidates) {
             IngestionRunEntity run =
                     ingestionRuns.startInternalBatch(job.getDataSource(), job, triggerType, FINANCIAL_STATEMENT_BUILD);
@@ -98,6 +100,7 @@ public class FinancialStatementBuildService {
                 if (drafts.isEmpty()) {
                     throw new IllegalStateException("FINANCIAL_STATEMENT version has no parseable statement periods: " + version.getId());
                 }
+                drafts.forEach(draft -> draft.metadata().requireStatedUnit());
                 writes.persist(version.getId(), run, drafts);
             } catch (DataVersionLifecycleService.SourceConflict conflict) {
                 lifecycle.holdConflict(version.getId(), conflict);
@@ -105,15 +108,13 @@ public class FinancialStatementBuildService {
                         FINANCIAL_STATEMENT_BUILD + " waiting for source review: " + version.getId());
                 pendingReview = true;
             } catch (RuntimeException exception) {
-                ingestionRuns.markFailed(
-                        run,
-                        ExternalErrorCategory.PROTOCOL.name(),
-                        null,
-                        FINANCIAL_STATEMENT_BUILD + " failed for version " + version.getId());
+                IngestionExecutionException failure = ingestionRuns.markBuildFailed(run, FINANCIAL_STATEMENT_BUILD, version.getId(), exception);
+                if (failure != null) technicalFailure = failure;
                 lifecycle.rejectBuildFailure(version.getId(), FINANCIAL_STATEMENT_BUILD, exception);
                 rejected++;
             }
         }
+        if (technicalFailure != null) throw technicalFailure;
         return new IngestionExecutionResponse(
                 latestRunId,
                 null,

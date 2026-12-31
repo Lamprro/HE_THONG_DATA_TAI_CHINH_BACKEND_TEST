@@ -22,6 +22,7 @@ class AdminAccessMvcTests {
         @Bean StringRedisTemplate redis() {
             return org.mockito.Mockito.mock(StringRedisTemplate.class);
         }
+    @Bean com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository accounts() { return TestJwt.accounts(); }
     @Bean ObjectMapper securityJson() { return new ObjectMapper().findAndRegisterModules(); }
     @Bean Probe probe() { return new Probe(); }
   }
@@ -44,6 +45,28 @@ class AdminAccessMvcTests {
         .andExpect(jsonPath("$.message").value("Invalid parameter 'id': expected UUID"));
     mvc.perform(post("/api/admin/example/"+java.util.UUID.randomUUID()).contentType("application/json").content("{broken"))
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.category").value("VALIDATION"));
+  }
+  @Test void accountIsReadOncePerProtectedRequestNeverForPublicReadsAndFailsClosed() throws Exception {
+    try(var context=new AnnotationConfigWebApplicationContext()) {
+      context.setServletContext(new MockServletContext()); context.register(Config.class); org.springframework.test.context.support.TestPropertySourceUtils.addInlinedPropertiesToEnvironment(context, TestJwt.PROPERTY);
+      context.refresh();
+      var accounts=context.getBean(com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository.class);
+      var mvc=MockMvcBuilders.webAppContextSetup(context)
+          .addFilters(context.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+      String admin="Bearer " + TestJwt.admin();
+      for(String path:java.util.List.of("/api/v1/public-probe","/api/health"))
+        mvc.perform(get(path).header("Authorization",admin)).andExpect(status().isOk());
+      org.mockito.Mockito.verifyNoInteractions(accounts);
+      mvc.perform(get("/api/admin/console/runtime").header("Authorization",admin)).andExpect(status().isOk());
+      org.mockito.Mockito.verify(accounts).findByUserId(TestJwt.USER_ID);
+      org.mockito.Mockito.verifyNoMoreInteractions(accounts);
+      for(var failure:java.util.List.of(new org.springframework.dao.DataAccessResourceFailureException("down"),
+          new org.springframework.transaction.CannotCreateTransactionException("down"))) {
+        org.mockito.Mockito.doThrow(failure).when(accounts).findByUserId(org.mockito.ArgumentMatchers.any());
+        mvc.perform(get("/api/admin/console/runtime").header("Authorization",admin)).andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.category").value("AUTH_UNAVAILABLE"));
+      }
+    }
   }
   @Test void allManagementFamiliesRequireCredentialWhilePublicHealthStaysAvailable() throws Exception {
     try(var context=new AnnotationConfigWebApplicationContext()) {

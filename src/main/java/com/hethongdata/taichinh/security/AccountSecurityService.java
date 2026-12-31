@@ -1,6 +1,7 @@
 package com.hethongdata.taichinh.security;
 
 import com.hethongdata.taichinh.entity.account.AccountEntity;
+import com.hethongdata.taichinh.jwt.JwtService;
 import com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.account.RoleJpaRepository;
 import java.nio.charset.StandardCharsets;
@@ -10,6 +11,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -19,6 +21,11 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -51,7 +58,7 @@ public class AccountSecurityService {
             if (account.getUserId() == null) {
                 throw new UsernameNotFoundException("Account profile unavailable");
             }
-            var role = account.getRole().getCode().toUpperCase(Locale.ROOT).replaceFirst("^ROLE_", "");
+            var role = roleOf(account);
             if (!List.of("ADMIN", "USER").contains(role)) {
                 throw new UsernameNotFoundException("Account role unavailable");
             }
@@ -67,6 +74,29 @@ public class AccountSecurityService {
             return new AccountPrincipal(principal.id, principal.userId, principal.getUsername(), principal.email(), hash, principal.role);
         });
         this.authentication = new ProviderManager(provider);
+    }
+
+    private static String roleOf(AccountEntity account) {
+        return account.getRole().getCode().toUpperCase(Locale.ROOT).replaceFirst("^ROLE_", "");
+    }
+
+    /**
+     * Authenticates a verified token as its account is now: the role claim only records the role at login.
+     * Any lookup failure denies access.
+     */
+    public AbstractAuthenticationToken currentAuthentication(Jwt token) {
+        AccountEntity account;
+        try {
+            account = accounts.findByUserId(JwtService.userId(token)).orElse(null);
+        } catch (RuntimeException unavailable) {
+            throw new OAuth2AuthenticationException(new OAuth2Error("temporarily_unavailable"), unavailable);
+        }
+        if (account == null || !"ACTIVE".equalsIgnoreCase(account.getStatus())
+                || !token.getSubject().equals(account.getUsername())) {
+            throw new InvalidBearerTokenException("Account unavailable");
+        }
+        return new JwtAuthenticationToken(token,
+                List.of(new SimpleGrantedAuthority("ROLE_" + roleOf(account))), account.getUsername());
     }
 
     public Authentication authenticate(String username, String password) {

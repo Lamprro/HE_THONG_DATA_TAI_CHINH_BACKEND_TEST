@@ -33,6 +33,7 @@ class UserApiMvcTests {
     @Bean UserWatchlistController watchlistController(){return new UserWatchlistController(mock(UserWatchlistService.class));}
     @Bean ApiExceptionHandler errors() {return new ApiExceptionHandler();}
     @Bean com.hethongdata.taichinh.controller.user.UserContractController contract(org.springframework.beans.factory.ObjectProvider<org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping> routes){return new com.hethongdata.taichinh.controller.user.UserContractController(routes);}
+    @Bean com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository accounts() { return TestJwt.accounts(); }
     @Bean ObjectMapper securityJson() { return new ObjectMapper().findAndRegisterModules(); }
     @Bean Probe probe() {return new Probe();}
   }

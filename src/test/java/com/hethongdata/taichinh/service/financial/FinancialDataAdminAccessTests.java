@@ -19,6 +19,8 @@ class FinancialDataAdminAccessTests {
     @MockitoBean StringRedisTemplate redis;
 
  @Autowired MockMvc mvc;
+ @MockitoBean com.hethongdata.taichinh.repository.jpa.account.AccountJpaRepository accounts;
+ @org.junit.jupiter.api.BeforeEach void signedInAccounts() { TestJwt.accounts(accounts); }
  @MockitoBean FinancialDataQualityService service;
  @MockitoBean HistoricalFinancialMetricService metrics;
  @MockitoBean com.hethongdata.taichinh.service.market.TrainingDataQualityService trainingQuality;

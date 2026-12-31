@@ -3,13 +3,18 @@ package com.hethongdata.taichinh.support;
 import java.sql.Connection;
 import java.util.ArrayList;
 
-/** LIKE INCLUDING ALL can retain public serial defaults; detach them before fixture writes. */
+/** Prepares a disposable copy of public tables for fixture writes. */
 public final class IsolatedSchemaSupport {
     private IsolatedSchemaSupport() {}
 
+    /**
+     * LIKE INCLUDING ALL can retain public serial defaults; detach them. Also adds the accounts behind
+     * {@link TestJwt} tokens, which every authenticated request looks up.
+     */
     public static void detachSequences(Connection connection, String schema) throws Exception {
         if (!schema.matches("[a-z][a-z0-9_]*_test_[a-f0-9]{32}"))
             throw new IllegalArgumentException("Expected a disposable test schema");
+        TestJwt.seedAccounts(connection, schema);
         var defaults = new ArrayList<String[]>();
         try (var query = connection.prepareStatement("SELECT table_name,column_name FROM "
                 + "information_schema.columns WHERE table_schema=? AND column_default LIKE 'nextval%'")) {

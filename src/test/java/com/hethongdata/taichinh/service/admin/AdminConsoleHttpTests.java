@@ -88,6 +88,7 @@ class AdminConsoleHttpTests {
     @BeforeEach
     void schedulerStore() {
         when(redis.<String, String>opsForHash()).thenReturn(schedulerSettings);
+        TestJwt.accounts(accounts);
     }
 
     @Test
@@ -338,7 +339,7 @@ class AdminConsoleHttpTests {
     }
 
     @Test
-    void versionReviewUsesProfileIdFromLoginWithoutAnotherAccountLookup() throws Exception {
+    void versionReviewUsesProfileIdFromLoginWithOneAccountLookupPerRequest() throws Exception {
         fixture("operator", "ADMIN", "ACTIVE");
         var userId = accounts.findTop2ByUsername("operator").getFirst().getUserId();
         var response = login("operator", "correct-password").andExpect(status().isOk()).andReturn().getResponse();
@@ -356,7 +357,9 @@ class AdminConsoleHttpTests {
         mvc.perform(post(path).header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
         verify(lifecycle).reviewSourceConflict(id, userId, true, "Checked source");
-        org.mockito.Mockito.verifyNoInteractions(accounts);
+        verify(accounts).findByUserId(userId);
+        verify(accounts).findByUserId(org.mockito.ArgumentMatchers.argThat(other -> !userId.equals(other)));
+        org.mockito.Mockito.verifyNoMoreInteractions(accounts);
     }
 
     @Test
@@ -388,7 +391,9 @@ class AdminConsoleHttpTests {
         var roles = mock(RoleEntity.class);
         when(account.getUsername()).thenReturn(username);
         when(account.getId()).thenReturn(UUID.randomUUID());
-        when(account.getUserId()).thenReturn(UUID.randomUUID());
+        var userId = UUID.randomUUID();
+        when(account.getUserId()).thenReturn(userId);
+        org.mockito.Mockito.doReturn(java.util.Optional.of(account)).when(accounts).findByUserId(userId);
         when(account.getEmail()).thenReturn(username + "@example.test");
         when(account.getPasswordHash()).thenReturn(passwords.encode("correct-password"));
         when(account.getStatus()).thenReturn(status);

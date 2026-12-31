@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID> {
+    @EntityGraph(attributePaths = "role")
     Optional<AccountEntity> findByUserId(UUID userId);
 
     @EntityGraph(attributePaths = "role")

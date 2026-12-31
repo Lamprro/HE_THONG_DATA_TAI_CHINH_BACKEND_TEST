@@ -14,8 +14,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -32,7 +30,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
-@Import(JwtService.class)
+@Import({JwtService.class, AccountSecurityService.class})
 public class SecurityConfiguration {
     public static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
     @Bean
@@ -41,7 +39,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
-        SecurityFilterChain apiSecurity(HttpSecurity http, ObjectMapper json, JwtService tokens,
+        SecurityFilterChain apiSecurity(HttpSecurity http, ObjectMapper json, JwtService tokens, AccountSecurityService accounts,
             @Qualifier("apiCors") CorsConfigurationSource cors) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         var api = paths.matcher("/api/**");
@@ -54,11 +52,6 @@ public class SecurityConfiguration {
         var userWatchlist = paths.matcher("/api/v1/watchlist/**");
         var docs = paths.matcher("/v3/api-docs/**");
         var bearer = new DefaultBearerTokenResolver();
-        var roles = new JwtGrantedAuthoritiesConverter();
-        roles.setAuthoritiesClaimName("roles");
-        roles.setAuthorityPrefix("");
-        var authentication = new JwtAuthenticationConverter();
-        authentication.setJwtGrantedAuthoritiesConverter(roles);
         AuthenticationEntryPoint denied = (request, response, error) ->
                 securityError(response, json, error instanceof OAuth2AuthenticationException oauth
                         && "temporarily_unavailable".equals(oauth.getError().getErrorCode()) ? 503 : 401);
@@ -80,7 +73,7 @@ public class SecurityConfiguration {
                         .bearerTokenResolver(request -> ((api.matches(request) || docs.matches(request))
                                 && !login.matches(request) && !register.matches(request) && !health.matches(request)
                                 && (!user.matches(request) || userWatchlist.matches(request))) ? bearer.resolve(request) : null)
-                        .jwt(jwt -> jwt.decoder(tokens).jwtAuthenticationConverter(authentication)))
+                        .jwt(jwt -> jwt.decoder(tokens).jwtAuthenticationConverter(accounts::currentAuthentication)))
                 .build();
     }
 

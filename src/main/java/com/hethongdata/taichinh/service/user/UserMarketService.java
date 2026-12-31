@@ -48,7 +48,7 @@ public class UserMarketService {
     LocalDate date = asOf == null ? LocalDate.now(ZONE) : asOf;
     window(date, date, 0, 0);
     Instant until = date.plusDays(1).atStartOfDay(ZONE).toInstant();
-    String exchangeCode = (exchange != null && !exchange.isBlank()) ? code(exchange) : null;
+    String exchangeCode = UserReadSupport.exchange(exchange);
 
     var quotes = publicRows(marketRepo.findOverviewQuotes(exchangeCode, until));
     if (quotes.size() > 500) {

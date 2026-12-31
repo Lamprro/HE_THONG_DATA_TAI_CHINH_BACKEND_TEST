@@ -55,6 +55,11 @@ public class UserReadSupport {
     return value == null || value.isBlank() ? null : code(value);
   }
 
+  /** Filters by exchange, where an unknown one would look like an empty market. */
+  static String exchange(String value) {
+    return option(value, com.hethongdata.taichinh.common.AppParams.SECURITY_EXCHANGES);
+  }
+
   static void requireFound(boolean found, String label) {
     if (!found) throw new ResponseStatusException(HttpStatus.NOT_FOUND, label + " not found");
   }

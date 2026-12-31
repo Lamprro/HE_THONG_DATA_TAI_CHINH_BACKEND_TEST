@@ -206,7 +206,7 @@ public class UserFinancialService {
     if (metricCode != null) {
       requireFound(queryRepo.existsMetricCode(metricCode), "Metric");
     }
-    String exchangeCode = (exchange != null && !exchange.isBlank()) ? code(exchange) : null;
+    String exchangeCode = UserReadSupport.exchange(exchange);
     if (industry != null && (industry.isBlank() || industry.length() > 200)) {
       throw new IllegalArgumentException("industry must be 1..200 characters");
     }

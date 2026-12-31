@@ -16,7 +16,8 @@ public class QueryParameterConfig implements WebMvcConfigurer, HandlerIntercepto
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this).addPathPatterns(
-                "/api/admin/records/**", "/api/external-financial-data/fetch");
+                "/api/admin/records/**", "/api/external-financial-data/fetch",
+                "/api/v1/securities/*/statements", "/api/v1/securities/*/statements/*");
     }
 
     @Override

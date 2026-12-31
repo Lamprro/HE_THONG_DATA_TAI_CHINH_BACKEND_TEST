@@ -37,7 +37,7 @@ public class UserSecurityService {
 
   // ---- master data ----
   public Page<Map<String,Object>> securities(String search,String exchange,boolean activeOnly,int page,int size) {
-    return publicPage(securityRepo.querySecurities(search(search), optionalCode(exchange), activeOnly, pageRequest(page, size, 100)),
+    return publicPage(securityRepo.querySecurities(search(search), UserReadSupport.exchange(exchange), activeOnly, pageRequest(page, size, 100)),
         "Stored master data; listing and shares may be incomplete or historical.");
   }
 

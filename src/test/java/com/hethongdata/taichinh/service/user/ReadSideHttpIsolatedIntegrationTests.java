@@ -800,6 +800,39 @@ class ReadSideHttpIsolatedIntegrationTests {
     assertThat(send("GET", "/api/auth/me", token, null, null).statusCode()).isEqualTo(401);
   }
 
+  @Test void openEventStreamsEndWhenTheAccountLosesItsRights() throws Exception {
+    for (String change : List.of("role_id=(select id from roles where code='USER')", "status='LOCKED'")) {
+      String name = change.startsWith("role") ? "streamrole" : "streamlock";
+      var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/admin/console/commands/events"))
+          .header("Authorization", "Bearer " + signed(name, "ADMIN", Instant.now().plusSeconds(600))).build();
+      var body = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+      UUID before = UUID.randomUUID(), after = UUID.randomUUID();
+      Thread.sleep(1000);
+      events.changed(before);
+      org.springframework.test.util.ReflectionTestUtils.invokeMethod(events, "heartbeat");
+      Thread.sleep(500);
+      assertThat(body).isNotDone();
+      db.update("update accounts set " + change + " where username=?", PREFIX + name);
+      events.changed(after);
+      var response = body.get(10, java.util.concurrent.TimeUnit.SECONDS);
+      assertThat(response.body()).contains(before.toString()).doesNotContain(after.toString());
+    }
+  }
+
+  @Test void unknownExchangesAndParametersAreRefused() {
+    var listing = listing("EXC");
+    for (String path : List.of("/api/v1/securities?", "/api/v1/market/screener?metric=ROE&", "/api/v1/market/overview?")) {
+      var refused = send("GET", path + "exchange=NYSE", null, null, null);
+      assertThat(refused.statusCode()).as(path).isEqualTo(400);
+      assertThat(parse(refused).path("message").asText()).contains("[HNX, HOSE, OTC, OTHER, UPCOM]");
+      assertThat(send("GET", path + "exchange=otc", null, null, null).statusCode()).as(path).isEqualTo(200);
+    }
+    var refused = send("GET", "/api/v1/securities/" + listing.symbol() + "/statements?asOf=2025-01-01", null, null, null);
+    assertThat(refused.statusCode()).isEqualTo(400);
+    assertThat(parse(refused).path("message").asText()).isEqualTo("Unknown query parameter: asOf");
+    assertThat(send("GET", "/api/v1/securities/" + listing.symbol() + "/statements?exchange=HOSE&page=0&size=3", null, null, null).statusCode()).isEqualTo(200);
+  }
+
   @Test void closedEventStreamsAreNotLoggedAsServerErrors(org.springframework.boot.test.system.CapturedOutput output) throws Exception {
     var request = "GET /api/admin/console/commands/events HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\nAuthorization: Bearer "
         + signed("ADMIN", Instant.now().plusSeconds(600)) + "\r\n\r\n";

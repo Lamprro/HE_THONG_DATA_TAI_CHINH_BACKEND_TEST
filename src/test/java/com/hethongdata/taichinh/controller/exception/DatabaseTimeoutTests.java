@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.controller.exception;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,11 +48,7 @@ class DatabaseTimeoutTests {
         try (var input = new ClassPathResource("application.properties").getInputStream()) {
             app.load(input);
         }
-        var local = new Properties();
-        try (var input = Files.newInputStream(Path.of(
-                System.getProperty("financial.test.config", "application-local.properties")))) {
-            local.load(input);
-        }
+        var local = TestDatabaseConfig.load();
 
         var config = new HikariConfig();
         config.setJdbcUrl(local.getProperty("spring.datasource.url"));

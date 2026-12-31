@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.financial;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,7 +38,7 @@ class DataEnrichmentIsolatedIntegrationTests {
         return new DriverManagerDataSource(url,p.getProperty("spring.datasource.username"),p.getProperty("spring.datasource.password"));
     }
     @BeforeAll static void schema() throws Exception {
-        var p=new Properties();try(var reader=Files.newBufferedReader(Path.of(System.getProperty("financial.test.config","application-local.properties")))) {p.load(reader);}
+        var p=TestDatabaseConfig.load();
         String url=p.getProperty("spring.datasource.url");admin=new JdbcTemplate(source(url,p));
         admin.execute("CREATE SCHEMA "+SCHEMA);
         for(String t:List.of("companies","securities","metric_definitions","financial_metrics","financial_periods","financial_statements","financial_statement_items","data_sources"))

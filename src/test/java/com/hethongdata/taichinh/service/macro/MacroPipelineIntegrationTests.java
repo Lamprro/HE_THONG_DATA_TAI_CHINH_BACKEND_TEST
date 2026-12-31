@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.macro;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -54,15 +55,7 @@ class MacroPipelineIntegrationTests {
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) throws Exception {
-        try (var reader =
-                Files.newBufferedReader(
-                        Path.of(
-                                System.getenv()
-                                        .getOrDefault(
-                                                "MACRO_TEST_CONFIG",
-                                                "../application-local.properties")))) {
-            CONFIG.load(reader);
-        }
+        CONFIG.putAll(TestDatabaseConfig.load());
         url = CONFIG.getProperty("spring.datasource.url");
         try (var c = connection();
                 var s = c.createStatement()) {

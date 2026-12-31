@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.forecast;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos;
 import com.hethongdata.taichinh.dto.forecast.ForecastDtos.ForecastRequest;
 import com.hethongdata.taichinh.support.TestJwt;
@@ -53,13 +54,7 @@ class ForecastPipelineIntegrationTests {
 
   @DynamicPropertySource
   static void database(DynamicPropertyRegistry registry) throws Exception {
-    try (var reader =
-        Files.newBufferedReader(
-            Path.of(
-                System.getenv()
-                    .getOrDefault("LLM_TEST_CONFIG", "../application-local.properties")))) {
-      CONFIG.load(reader);
-    }
+    CONFIG.putAll(TestDatabaseConfig.load());
     url = CONFIG.getProperty("spring.datasource.url");
     try (var c = connection();
         var s = c.createStatement()) {

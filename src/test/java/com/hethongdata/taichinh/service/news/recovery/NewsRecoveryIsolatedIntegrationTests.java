@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.news.recovery;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.hethongdata.taichinh.support.TestJwt;
 
 import static org.assertj.core.api.Assertions.*;
@@ -45,9 +46,7 @@ class NewsRecoveryIsolatedIntegrationTests {
 
   @DynamicPropertySource
   static void database(DynamicPropertyRegistry registry) throws Exception {
-    try (var reader = Files.newBufferedReader(Path.of("application-local.properties"))) {
-      CONFIG.load(reader);
-    }
+    CONFIG.putAll(TestDatabaseConfig.load());
     jdbcUrl = CONFIG.getProperty("spring.datasource.url");
     try (var c = connect();
         var s = c.createStatement()) {

@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.llm;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.hethongdata.taichinh.support.TestJwt;
 import com.hethongdata.taichinh.entity.validation.ValidationResultEntity;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
@@ -37,7 +38,7 @@ class NewsLlmIsolatedIntegrationTests {
     static final Properties CONFIG=new Properties();
     static String jdbcUrl;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) throws Exception {
-        try(var reader=Files.newBufferedReader(Path.of("application-local.properties"))) {CONFIG.load(reader);}
+        CONFIG.putAll(TestDatabaseConfig.load());
         jdbcUrl=CONFIG.getProperty("spring.datasource.url");
         try(Connection c=connect(); Statement s=c.createStatement()) {
             s.execute("CREATE SCHEMA "+SCHEMA);

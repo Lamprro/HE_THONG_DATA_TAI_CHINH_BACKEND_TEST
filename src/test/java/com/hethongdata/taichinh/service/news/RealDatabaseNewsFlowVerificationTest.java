@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.news;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -48,9 +49,14 @@ import static org.mockito.Mockito.when;
  * Real database test verifying live commit points, deduplication, and company linking
  * directly in the shared PostgreSQL database (without @Transactional rollback).
  */
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "FINANCIAL_TEST_CONFIG", matches = ".+")
 @SpringBootTest
-@org.junit.jupiter.api.Disabled("Writes mocked provider data to the shared database without rollback; use an isolated database/schema before re-enabling")
 class RealDatabaseNewsFlowVerificationTest {
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void isolatedDatabase(org.springframework.test.context.DynamicPropertyRegistry registry) throws Exception {
+        TestDatabaseConfig.register(registry);
+    }
 
     @MockitoBean
     private ExternalFinancialDataPort externalFinancialDataPort;

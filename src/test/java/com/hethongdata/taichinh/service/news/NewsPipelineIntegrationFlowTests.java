@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.news;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -56,9 +57,15 @@ import static org.mockito.Mockito.when;
  * Validation Phase 2 (NEWS_DATA) -> NEWS_ARTICLE_BUILD -> Article & Company Link persistence.
  * Uses real Spring services, real validation rules, and real PostgreSQL database.
  */
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "FINANCIAL_TEST_CONFIG", matches = ".+")
 @SpringBootTest
 @Transactional
 class NewsPipelineIntegrationFlowTests {
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void isolatedDatabase(org.springframework.test.context.DynamicPropertyRegistry registry) throws Exception {
+        TestDatabaseConfig.register(registry);
+    }
 
     @MockitoBean
     private ExternalFinancialDataPort externalFinancialDataPort;

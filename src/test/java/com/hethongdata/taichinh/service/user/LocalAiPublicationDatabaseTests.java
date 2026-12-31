@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.user;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.repository.jpa.LocalAiPublicationRepository;
 import java.nio.file.*;
@@ -25,10 +26,7 @@ class LocalAiPublicationDatabaseTests {
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) throws Exception {
-        var config = new Properties();
-        try (var input = Files.newBufferedReader(Path.of("../application-local.properties"))) {
-            config.load(input);
-        }
+        var config = TestDatabaseConfig.load();
         for (String name : List.of("url","username","password")) {
             String key = "spring.datasource." + name;
             properties.add(key, () -> config.getProperty(key));

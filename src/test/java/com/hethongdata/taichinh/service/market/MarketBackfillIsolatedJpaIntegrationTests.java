@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.market;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,7 +38,7 @@ class MarketBackfillIsolatedJpaIntegrationTests {
     static final Properties CONFIG=new Properties();static String url;
     static Connection connect() throws Exception {return DriverManager.getConnection(url,CONFIG.getProperty("spring.datasource.username"),CONFIG.getProperty("spring.datasource.password"));}
     @DynamicPropertySource static void schema(DynamicPropertyRegistry properties) throws Exception {
-        try(var reader=Files.newBufferedReader(Path.of(System.getProperty("financial.test.config","application-local.properties")))) {CONFIG.load(reader);}
+        CONFIG.putAll(TestDatabaseConfig.load());
         url=CONFIG.getProperty("spring.datasource.url");
         try(var c=connect();var s=c.createStatement()) {
             s.execute("CREATE SCHEMA "+SCHEMA);

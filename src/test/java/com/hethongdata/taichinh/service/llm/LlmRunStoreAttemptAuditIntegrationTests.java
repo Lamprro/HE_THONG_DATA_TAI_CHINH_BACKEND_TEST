@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.llm;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -28,7 +29,7 @@ class LlmRunStoreAttemptAuditIntegrationTests {
     UUID run;
 
     @BeforeEach void setup() throws Exception {
-        try(var reader=Files.newBufferedReader(Path.of(System.getProperty("financial.test.config", "application-local.properties")))) { config.load(reader); }
+        config.putAll(TestDatabaseConfig.load());
         schema="attempt_test_"+UUID.randomUUID().toString().replace("-", "");
         var url=config.getProperty("spring.datasource.url");
         source=new DriverManagerDataSource(url+(url.contains("?")?"&":"?")+"currentSchema="+schema,

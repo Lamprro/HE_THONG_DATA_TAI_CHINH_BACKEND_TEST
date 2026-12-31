@@ -1,4 +1,5 @@
 package com.hethongdata.taichinh.service.admin;
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationRuleJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.ValidationResultJpaRepository;
@@ -68,7 +69,7 @@ class AdminCommandIsolatedIntegrationTests {
     return new DriverManagerDataSource(url,p.getProperty("spring.datasource.username"),p.getProperty("spring.datasource.password"));
   }
   @BeforeAll static void schema() throws Exception {
-    var p=new Properties();try(var r=Files.newBufferedReader(Path.of(Objects.requireNonNull(System.getProperty("financial.test.config"), "Specify a dedicated PostgreSQL test configuration")))) { p.load(r); }
+    var p=TestDatabaseConfig.load();
     String url=p.getProperty("spring.datasource.url"); admin=new JdbcTemplate(source(url,p)); admin.execute("create schema "+SCHEMA);
     String u=url.contains("currentSchema=")?url.replaceAll("currentSchema=[^&]+","currentSchema="+SCHEMA):url+(url.contains("?")?"&":"?")+"currentSchema="+SCHEMA;
     scoped=source(u,p); db=new JdbcTemplate(scoped);

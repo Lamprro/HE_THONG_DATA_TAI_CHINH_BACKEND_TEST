@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import com.hethongdata.taichinh.entity.MarketPriceEntity;
 import com.hethongdata.taichinh.repository.jpa.market.MarketPriceJpaRepository;
 import org.junit.jupiter.api.Test;
@@ -15,8 +16,14 @@ import java.util.UUID;
 import java.time.Instant;
 import java.math.BigDecimal;
 
+@org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "FINANCIAL_TEST_CONFIG", matches = ".+")
 @SpringBootTest
 class FinancialDataApplicationTests {
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void isolatedDatabase(org.springframework.test.context.DynamicPropertyRegistry registry) throws Exception {
+        TestDatabaseConfig.register(registry);
+    }
 
     @Autowired
     private JdbcTemplate jdbcTemplate;

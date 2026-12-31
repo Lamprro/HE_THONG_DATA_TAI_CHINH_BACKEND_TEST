@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.service.user;
 
+import com.hethongdata.taichinh.support.TestDatabaseConfig;
 import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hethongdata.taichinh.repository.jpa.user.UserFinancialQueryRepository;
@@ -46,7 +47,7 @@ class UserApiIsolatedIntegrationTests {
   static final UUID ARTICLE=UUID.randomUUID(),HIDDEN_ARTICLE=UUID.randomUUID(),RAW=UUID.randomUUID(),NEWS_RUN=UUID.randomUUID();
   static final ObjectMapper JSON=new ObjectMapper().findAndRegisterModules();
   @BeforeAll static void setup() throws Exception {
-    var props=new Properties();try(var r=Files.newBufferedReader(Path.of(System.getProperty("financial.test.config","application-local.properties")))) {props.load(r);}
+    var props=TestDatabaseConfig.load();
     String url=props.getProperty("spring.datasource.url"),user=props.getProperty("spring.datasource.username"),password=props.getProperty("spring.datasource.password");
     admin=new JdbcTemplate(new DriverManagerDataSource(url,user,password));admin.execute("create schema "+SCHEMA);
     String scoped=url.contains("currentSchema=")?url.replaceAll("currentSchema=[^&]+","currentSchema="+SCHEMA):url+(url.contains("?")?"&":"?")+"currentSchema="+SCHEMA;

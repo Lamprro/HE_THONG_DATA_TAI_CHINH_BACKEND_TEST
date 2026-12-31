@@ -28,6 +28,19 @@ class MarketPricePayloadParserTests {
     }
 
     @Test
+    void normalizedContractWithoutItsUnitIsRefused() throws Exception {
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree("""
+                {"schema_version":"market_price.v1","symbol":"FPT","count":1,"data":[{
+                  "trading_date":"2026-09-18","open_price":100,"high_price":110,"low_price":99,"close_price":105}]}
+                """);
+        for (String unit : new String[] {null, "THOUSAND_VND"}) {
+            assertThatThrownBy(() -> parser.parse(payload.put("price_unit", unit), "OHLCV", "FPT", Instant.EPOCH))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("price_unit");
+        }
+        assertThat(parser.parse(payload.put("price_unit", "VND"), "OHLCV", "FPT", Instant.EPOCH).rows()).hasSize(1);
+    }
+
+    @Test
     void ohlcvUsesDailyTimestamp() throws Exception {
         var payload = json.readTree("""
                 {"symbol":"FPT","count":1,"data":[{

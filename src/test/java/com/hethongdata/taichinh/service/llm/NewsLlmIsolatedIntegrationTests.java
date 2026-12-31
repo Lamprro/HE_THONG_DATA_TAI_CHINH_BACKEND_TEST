@@ -95,7 +95,9 @@ class NewsLlmIsolatedIntegrationTests {
     @MockitoBean org.springframework.data.redis.core.StringRedisTemplate redis;
     @MockitoBean org.springframework.data.redis.core.HashOperations<String, String, String> schedulerSettings;
     UUID article;
+    @Autowired org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor background;
     @BeforeEach void setup() throws Exception {
+        background.destroy(); // Background polls would use the Redis mock while it is being stubbed.
         doReturn(false).when(redis).hasKey(org.mockito.ArgumentMatchers.anyString());
         doReturn(schedulerSettings).when(redis).opsForHash();
         http.getRestTemplate().setInterceptors(java.util.List.of((request,body,execution)->{

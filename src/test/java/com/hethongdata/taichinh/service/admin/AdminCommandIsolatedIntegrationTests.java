@@ -226,6 +226,8 @@ class AdminCommandIsolatedIntegrationTests {
     assertThat(service.find(first.id()).status()).isEqualTo("UNKNOWN");
     assertThatThrownBy(()->service.submit(request(UUID.randomUUID(),job,"Still unresolved"))).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     service.acknowledge(first.id(),"Checked original native run before retry");
+    assertThat(db.queryForObject("select count(*) from admin_commands where action='COMMAND_ACKNOWLEDGE' and status='SUCCEEDED'"
+        + " and principal is not null and reason='Checked original native run before retry'",Integer.class)).isEqualTo(1);
     assertThat(service.submit(request(UUID.randomUUID(),job,"Reviewed retry")).status()).isEqualTo("QUEUED");
     verifyNoInteractions(jobs);
   }
@@ -271,6 +273,8 @@ class AdminCommandIsolatedIntegrationTests {
   @Test void cancellationAndRetryKeepTheOriginalCommand() {
     UUID job=UUID.randomUUID();var first=service.submit(request(UUID.randomUUID(),job,"Reviewed job"));UUID id=first.id();
     assertThat(service.cancel(id,"Cancelled before execution").status()).isEqualTo("CANCELLED");
+    assertThat(db.queryForObject("select count(*) from admin_commands where action='COMMAND_CANCEL' and status='SUCCEEDED'"
+        + " and principal is not null and reason='Cancelled before execution'",Integer.class)).isEqualTo(1);
     ReflectionTestUtils.invokeMethod(service,"work");verifyNoInteractions(jobs);
     UUID key=UUID.randomUUID();var retried=service.retry(id,key,"Reviewed and retry",true);
     assertThat(retried.id()).isNotEqualTo(id);assertThat(retried.parentCommandId()).isEqualTo(id);
@@ -485,7 +489,7 @@ class AdminCommandIsolatedIntegrationTests {
         new NewsCandidate(article, "Title", java.time.Instant.parse("2026-11-21T01:02:03.123456Z")));
   }
 
-  @Test void promptVersionsRetainSchemasAndPromotionIsAtomic() {
+  @Test void promptVersionsRetainSchemasAndPromotionIsAtomic() throws Exception {
     UUID original=UUID.randomUUID();
     db.update("insert into llm_prompt_templates(id,task_code,version,input_domain,description,system_prompt,request_schema,response_schema,checksum,enabled) values (?,'NEWS_SUMMARY','fixture-v1','NEWS','Isolated fixture','Original fixture prompt','{\"type\":\"object\"}','{\"required\":[\"evidence\"]}',?,true)",original,"a".repeat(64));
     var promptRepo = context.getBean(com.hethongdata.taichinh.repository.jpa.llm.PromptTemplateJpaRepository.class);
@@ -504,5 +508,10 @@ class AdminCommandIsolatedIntegrationTests {
     assertThat(db.queryForList("select action||':'||reason from admin_commands where resource_key=? order by created_at",String.class,"prompt:"+id))
         .containsExactlyInAnyOrder("PROMPT_CREATE:Test version lifecycle in isolated schema","PROMPT_ENABLE:Reviewed isolated version");
     assertThatThrownBy(()->tx.execute(s->controller.createPrompt(request))).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    var http=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
+    http.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/admin/prompts").contentType("application/json")
+        .content("{\"basedOnId\":\""+original+"\",\"version\":\"fixture-v3\",\"prompt\":\" \",\"reason\":\"Empty prompt\"}"))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+    assertThat(db.queryForObject("select count(*) from llm_prompt_templates",Integer.class)).isEqualTo(2);
   }
 }

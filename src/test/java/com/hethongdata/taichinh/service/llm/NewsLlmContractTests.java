@@ -58,6 +58,21 @@ class NewsLlmContractTests {
         out.put("source_article_id",UUID.randomUUID().toString());
         assertThat(LlmValidationService.newsResponseErrors(template("NEWS_SUMMARY"),input(),out)).contains("EVIDENCE_QUOTE_MISMATCH","SOURCE_ARTICLE_MISMATCH");
     }
+    @Test void narrativeMayOnlyStateNumbersFoundInTheArticle() throws Exception {
+        var article=input();
+        ((ObjectNode)article.path("article").path("segments").path(0)).put("text",
+                "Dữ liệu kiểm thử riêng: doanh thu quý 3 đạt 1.250 tỷ đồng, tăng 12,5% so với cùng kỳ.");
+        for(String honest:java.util.List.of("Doanh thu đạt 1250 tỷ đồng, tăng 12.5% trong quý 3.","Có 2 điểm đáng chú ý.")) {
+            var out=output(json,article,"NEWS_SUMMARY");out.put("overview",honest);
+            assertThat(LlmValidationService.newsResponseErrors(template("NEWS_SUMMARY"),article,out)).isEmpty();
+        }
+        for(String invented:java.util.List.of("Doanh thu đạt 1.350 tỷ đồng.","Lợi nhuận tăng 9%.","Mục tiêu năm 2031.")) {
+            var out=output(json,article,"NEWS_SUMMARY");
+            ((ObjectNode)out.path("sections").path(0)).put("content",invented);
+            assertThat(LlmValidationService.newsResponseErrors(template("NEWS_SUMMARY"),article,out)).containsExactly("NUMBER_NOT_IN_ARTICLE");
+            assertThat(LlmValidationService.executeNewsRule("LLM_EVIDENCE_QUOTES",template("NEWS_SUMMARY"),article,out)).containsExactly("NUMBER_NOT_IN_ARTICLE");
+        }
+    }
     @Test void rejectsUnknownCompanyAndUnsupportedFinancialValue() throws Exception {
         var out=output(json,input(),"NEWS_FINANCIAL_FACTS");
         out.put("status","SUFFICIENT");

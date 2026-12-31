@@ -43,6 +43,9 @@ public class MarketPricePayloadParser {
         boolean quote = "QUOTE".equalsIgnoreCase(entityType);
         String provider = text(payload, "provider");
         boolean normalizedContract = "market_price.v1".equalsIgnoreCase(text(payload, "schema_version"));
+        if (normalizedContract && !hasVndUnit(payload)) {
+            throw new IllegalArgumentException("market_price.v1 payload must declare price_unit VND");
+        }
         BigDecimal priceMultiplier = priceMultiplier(provider, quote, normalizedContract);
         BigDecimal valueMultiplier = !normalizedContract && "cafef".equalsIgnoreCase(provider)
                 ? new BigDecimal("1000000000") : BigDecimal.ONE;

@@ -92,7 +92,7 @@ class MarketBackfillIsolatedJpaIntegrationTests {
             String source=batch<2?"vndirect":"vnstock";int close=batch==3?90:batch==2?110:100;
             Instant fetched=Instant.parse(batch==3?"2026-10-07T00:00:00Z":"2026-10-08T00:00:00Z");
             var body=json.createObjectNode().put("provider",source).put("symbol","FPT").put("dataset","equity_ohlcv")
-                    .put("schema_version","market_price.v1").put("retrieved_at",fetched.toString()).put("count",100);
+                    .put("schema_version","market_price.v1").put("price_unit","VND").put("retrieved_at",fetched.toString()).put("count",100);
             var data=body.putArray("data");
             for(int i=0;i<100;i++)data.addObject().put("symbol","FPT").put("date",LocalDate.of(2016,1,1).plusDays(i).toString())
                     .put("open_price",close).put("high_price",close).put("low_price",close).put("close_price",close);
@@ -143,7 +143,7 @@ class MarketBackfillIsolatedJpaIntegrationTests {
         db.update("UPDATE market_prices SET foreign_buy_volume=NULL,foreign_sell_volume=NULL,foreign_raw_payload_id=NULL,foreign_data_source_id=NULL,foreign_data_version_id=NULL");
         URI priceUri=URI.create("https://isolated.invalid/price-after-foreign");
         var priceBody=json.readTree("""
-{"provider":"vndirect","dataset":"equity_ohlcv","schema_version":"market_price.v1","symbol":"FPT","count":1,
+{"provider":"vndirect","dataset":"equity_ohlcv","schema_version":"market_price.v1","price_unit":"VND","symbol":"FPT","count":1,
 "retrieved_at":"2026-10-17T00:00:00Z","data":[{"date":"2016-01-01","open_price":100,"high_price":100,"low_price":100,"close_price":100}]}
 """);
         when(provider.resolveUri(any())).thenReturn(priceUri);

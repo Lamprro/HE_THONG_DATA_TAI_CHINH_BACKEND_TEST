@@ -72,6 +72,8 @@ public class ValidationJobService {
                         .findById(rawPayloadId)
                         .orElseThrow(
                                 () -> new IllegalArgumentException("Raw payload was not found"));
+        // Serialise validators of one run, otherwise two workers write every rule result twice.
+        ingestionRuns.findByIdForUpdate(raw.getIngestionRun().getId());
         List<ValidationResultEntity> priorResults =
                 results.findByRawPayloadIdOrderByCheckedAtAsc(rawPayloadId);
         Set<String> priorRuleCodes = new HashSet<>();
@@ -92,7 +94,7 @@ public class ValidationJobService {
         boolean duplicate = false;
         for (ValidationRuleEntity rule : activeRules) {
             if (!applies(rule, raw) || priorRuleCodes.contains(rule.getCode())) continue;
-            ValidationRuleExecutionService.Outcome outcome = ruleExecutor.execute(rule, raw);
+            ValidationRuleExecutionService.Outcome outcome = executeRule(rule, raw);
             results.save(
                     ValidationResultEntity.create(
                             rule.getId(),
@@ -145,6 +147,17 @@ public class ValidationJobService {
                 skipped,
                 versionId,
                 false);
+    }
+
+    /** A rule that cannot run fails its own payload; it must not roll back the rest of the batch. */
+    private ValidationRuleExecutionService.Outcome executeRule(ValidationRuleEntity rule, RawPayloadEntity raw) {
+        try {
+            return ruleExecutor.execute(rule, raw);
+        } catch (IllegalArgumentException | IllegalStateException | NullPointerException exception) {
+            LOGGER.error("Validation rule {} could not run for rawPayloadId={}", rule.getCode(), raw.getId(), exception);
+            return new ValidationRuleExecutionService.Outcome("FAIL", null, null,
+                    "Rule could not be executed: " + exception.getMessage());
+        }
     }
 
     @Transactional

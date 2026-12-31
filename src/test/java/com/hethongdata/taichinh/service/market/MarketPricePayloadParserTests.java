@@ -107,7 +107,7 @@ class MarketPricePayloadParserTests {
         assertThat(vndirectRow.tradingValue()).isEqualByComparingTo("749755960000");
 
         var normalized = json.readTree("""
-                {"schema_version":"market_price.v1","provider":"vndirect","dataset":"equity_ohlcv",
+                {"schema_version":"market_price.v1","price_unit":"VND","provider":"vndirect","dataset":"equity_ohlcv",
                  "symbol":"FPT","count":1,"data":[{
                   "symbol":"FPT","price_timestamp":"2026-08-28T00:00:00+07:00","interval_code":"1d",
                   "open_price":72200,"high_price":74000,"low_price":72200,"close_price":73200,"volume":1000

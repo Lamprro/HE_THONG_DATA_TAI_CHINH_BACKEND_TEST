@@ -39,6 +39,9 @@ class IntegratedJobDispatchTests {
         var job=mock(IngestionJobEntity.class);
         when(job.getId()).thenReturn(UUID.randomUUID());when(job.getCode()).thenReturn(code);
         when(job.isActive()).thenReturn(true);
+        var source=mock(com.hethongdata.taichinh.entity.ingestion.DataSourceEntity.class);
+        when(source.isActive()).thenReturn(true);when(job.getDataSource()).thenReturn(source);
+        when(job.getUpdatedAt()).thenReturn(Instant.EPOCH);
         when(jobs.findEntityById(job.getId())).thenReturn(Optional.of(job));return job;
     }
 
@@ -74,8 +77,6 @@ class IntegratedJobDispatchTests {
 
     @Test void oneOffRunOfDisabledBuilderDoesNotEnableScheduleOrBypassNativeDispatcher() {
         var job=job("PRICES"); when(job.isActive()).thenReturn(false);
-        var source=mock(com.hethongdata.taichinh.entity.ingestion.DataSourceEntity.class);
-        when(source.isActive()).thenReturn(true); when(job.getDataSource()).thenReturn(source);
         when(prices.supports("PRICES")).thenReturn(true); when(prices.execute(job,"MANUAL")).thenReturn(response);
         assertThat(service.runOnce(job.getId())).isSameAs(response);
         verify(prices).execute(job,"MANUAL"); verify(job,never()).setActive(anyBoolean()); verifyNoInteractions(provider);

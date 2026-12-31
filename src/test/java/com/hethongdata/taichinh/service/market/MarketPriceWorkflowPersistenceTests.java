@@ -117,7 +117,7 @@ class MarketPriceWorkflowPersistenceTests {
         when(securities.findByIdForUpdate(securityId)).thenReturn(Optional.of(security));
         var version = version();
         var payload = json.readTree("""
-                {"schema_version":"market_price.v1","provider":"vndirect","symbol":"FPT","count":1,"data":[
+                {"schema_version":"market_price.v1","price_unit":"VND","provider":"vndirect","symbol":"FPT","count":1,"data":[
                     {"trading_date":"2026-11-20","close_price":%d,"adjusted_close":100}
                 ]}
                 """.formatted(close));

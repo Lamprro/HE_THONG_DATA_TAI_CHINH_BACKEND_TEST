@@ -489,7 +489,8 @@ class AdminCommandIsolatedIntegrationTests {
     UUID original=UUID.randomUUID();
     db.update("insert into llm_prompt_templates(id,task_code,version,input_domain,description,system_prompt,request_schema,response_schema,checksum,enabled) values (?,'NEWS_SUMMARY','fixture-v1','NEWS','Isolated fixture','Original fixture prompt','{\"type\":\"object\"}','{\"required\":[\"evidence\"]}',?,true)",original,"a".repeat(64));
     var promptRepo = context.getBean(com.hethongdata.taichinh.repository.jpa.llm.PromptTemplateJpaRepository.class);
-    var promptAdmin = new com.hethongdata.taichinh.service.llm.PromptAdminService(promptRepo, json, new com.hethongdata.taichinh.service.ingestion.ChecksumService());
+    var promptAdmin = new com.hethongdata.taichinh.service.llm.PromptAdminService(promptRepo, json, new com.hethongdata.taichinh.service.ingestion.ChecksumService(),
+        new AdminChangeLog(commands, json, new com.hethongdata.taichinh.service.ingestion.ChecksumService()));
     var controller = new com.hethongdata.taichinh.controller.admin.LlmAdminController(null, null, null, null, promptAdmin);
     var tx=new TransactionTemplate(transactions);
     var request=new com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.PromptVersionRequest(original,"fixture-v2","Updated fixture prompt","Test version lifecycle in isolated schema");
@@ -500,6 +501,8 @@ class AdminCommandIsolatedIntegrationTests {
     tx.execute(s->controller.setPromptEnabled(id,new com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.PromptEnableRequest(true,"Reviewed isolated version")));
     assertThat(db.queryForObject("select count(*) from llm_prompt_templates where enabled",Integer.class)).isEqualTo(1);
     assertThat(controller.prompt(id).path("enabled").asBoolean()).isTrue();
+    assertThat(db.queryForList("select action||':'||reason from admin_commands where resource_key=? order by created_at",String.class,"prompt:"+id))
+        .containsExactlyInAnyOrder("PROMPT_CREATE:Test version lifecycle in isolated schema","PROMPT_ENABLE:Reviewed isolated version");
     assertThatThrownBy(()->tx.execute(s->controller.createPrompt(request))).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
   }
 }

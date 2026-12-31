@@ -19,6 +19,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -90,6 +91,7 @@ public class IngestionJobEntity {
     }
 
     public void setActive(boolean active) {
+        if (this.active == active) return;
         this.active = active;
         this.updatedAt = Instant.now();
     }
@@ -102,6 +104,7 @@ public class IngestionJobEntity {
     }
 
     public void setMaxRetries(short maxRetries) {
+        if (this.maxRetries == maxRetries) return;
         this.maxRetries = maxRetries;
         this.updatedAt = Instant.now();
     }
@@ -116,6 +119,15 @@ public class IngestionJobEntity {
             short maxRetries,
             int timeoutSeconds,
             boolean active) {
+        // An unchanged refresh must not look like a configuration change: scheduling reads updatedAt.
+        if (Objects.equals(this.dataSource.getId(), dataSource.getId())
+                && Objects.equals(this.name, name)
+                && Objects.equals(this.datasetType, datasetType)
+                && Objects.equals(this.cronExpression, cronExpression)
+                && Objects.equals(this.parameters, parameters)
+                && this.maxRetries == maxRetries
+                && this.timeoutSeconds == timeoutSeconds
+                && this.active == active) return;
         this.dataSource = dataSource;
         this.name = name;
         this.datasetType = datasetType;

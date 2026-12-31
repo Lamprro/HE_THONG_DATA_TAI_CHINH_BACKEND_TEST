@@ -43,6 +43,25 @@ public class DataSourcePersistenceService {
         return dataSources.findAll();
     }
 
+    /** Refreshes a code-owned source definition; a source an admin switched off stays off. */
+    @Transactional
+    public DataSourceEntity ensure(
+            String code,
+            String name,
+            String sourceType,
+            String baseUrl,
+            String provider,
+            boolean official,
+            String licenseStatus) {
+        boolean active = dataSources.findByCodeIgnoreCase(code)
+                .map(DataSourceEntity::isActive).orElse(true);
+        return upsert(code, name, sourceType, baseUrl, provider, official, licenseStatus, active);
+    }
+
+    public Optional<DataSourceEntity> findEntityByCode(String code) {
+        return dataSources.findByCodeIgnoreCase(code);
+    }
+
     @Transactional
     public DataSourceEntity upsert(
             String code,

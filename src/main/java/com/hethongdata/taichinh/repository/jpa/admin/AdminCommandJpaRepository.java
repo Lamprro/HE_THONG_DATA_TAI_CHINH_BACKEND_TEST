@@ -58,6 +58,17 @@ public interface AdminCommandJpaRepository extends JpaRepository<AdminCommandEnt
     int insertQueued(UUID id, UUID idempotencyKey, String hash, String action, String resource,
             String reason, String inputJson, UUID parent, String principal);
 
+    /** A change that was applied directly, without the worker queue. */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        insert into admin_commands
+            (id,idempotency_key,request_hash,action,resource_key,reason,status,request_json,principal,started_at,finished_at)
+        values (:id,:id,:hash,:action,:resource,:reason,'SUCCEEDED',cast(:changeJson as jsonb),:principal,now(),now())
+        """, nativeQuery = true)
+    int insertApplied(UUID id, String hash, String action, String resource,
+            String reason, String changeJson, String principal);
+
     @Query(value = """
         select cast(r.request_query_params as text) as "requestJson", s.code as "sourceCode"
         from ingestion_runs r join data_sources s on s.id=r.data_source_id where r.id=:runId

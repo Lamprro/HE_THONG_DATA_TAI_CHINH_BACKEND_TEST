@@ -3,6 +3,7 @@ package com.hethongdata.taichinh.service.source;
 import com.hethongdata.taichinh.common.AppParams;
 import com.hethongdata.taichinh.dto.source.DataSourceDtos.DataSourceRequest;
 import com.hethongdata.taichinh.dto.source.DataSourceDtos.DataSourceResponse;
+import com.hethongdata.taichinh.service.admin.AdminChangeLog;
 import com.hethongdata.taichinh.service.ingestion.DataSourcePersistenceService;
 
 import org.springframework.stereotype.Service;
@@ -13,9 +14,11 @@ import java.util.List;
 @Service
 public class DataSourceService {
     private final DataSourcePersistenceService dataSources;
+    private final AdminChangeLog changes;
 
-    public DataSourceService(DataSourcePersistenceService dataSources) {
+    public DataSourceService(DataSourcePersistenceService dataSources, AdminChangeLog changes) {
         this.dataSources = dataSources;
+        this.changes = changes;
     }
 
     @Transactional(readOnly = true)
@@ -35,7 +38,9 @@ public class DataSourceService {
             throw new IllegalArgumentException("Unsupported sourceType: " + sourceType);
         if (!AppParams.LICENSE_STATUSES.contains(licenseStatus))
             throw new IllegalArgumentException("Unsupported licenseStatus: " + licenseStatus);
-        return DataSourceResponse.from(
+        DataSourceResponse before =
+                dataSources.findEntityByCode(code).map(DataSourceResponse::from).orElse(null);
+        DataSourceResponse saved = DataSourceResponse.from(
                 dataSources.upsert(
                         code,
                         AppParams.requiredTrimmed(request.name(), "name"),
@@ -45,5 +50,7 @@ public class DataSourceService {
                         request.official(),
                         licenseStatus,
                         request.active()));
+        changes.record("SOURCE_CONFIG", "data-source:" + code, "Data source configuration saved", before, saved);
+        return saved;
     }
 }

@@ -42,15 +42,14 @@ public class MacroJobCatalogService {
         LocalDate start = LocalDate.of(earliest.getYear(), 1, 1);
         for (String provider : List.of("worldbank", "bis")) {
             String source = provider.equals("bis") ? "BIS_MACRO" : "WORLD_BANK_MACRO";
-            sources.upsert(
+            sources.ensure(
                     source,
                     provider.equals("bis") ? "BIS Vietnam macro" : "World Bank Vietnam macro",
                     "API",
                     null,
                     provider,
                     true,
-                    "FREE",
-                    true);
+                    "FREE");
             var parameters =
                     mapper.createObjectNode()
                             .put("operation", "MACRO_OBSERVATIONS")

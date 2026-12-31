@@ -45,7 +45,7 @@ Không bịa giá trị, ngày công bố, score hoặc độ chính xác model.
 | `/securities/{symbol}/statement-items` | `exchange`, `type=INCOME_STATEMENT`, `page=0`, `size=50` | Mã/tên/đơn vị chỉ tiêu thực có cho công ty và loại báo cáo; size tối đa 100 |
 | `/securities/{symbol}/financials` | `exchange`, `type=INCOME_STATEMENT`, `period=QUARTER`, `scope`, **`codes`**, `from`, `to`, `periodLimit=12` | Ma trận tối đa 40 kỳ × 20 mã; cửa sổ mặc định 10 năm/tối đa 30; kỳ tăng dần |
 | `/market/screener` | `search`, `exchange`, `industry`, `metric`, `origin=PROVIDER`, `asOf`, `min`, `max`, `sort=SYMBOL`, `page=0`, `size=25` | Mã đang hoạt động + metric mới nhất đến asOf; size tối đa 100 |
-| `/securities/compare` | **`symbols`**, `exchange`, **`codes`**, `origin=PROVIDER`, `asOf` | Tối đa 10 mã × 20 metric, định nghĩa/đơn vị/ngày riêng, `unknownCodes` |
+| `/securities/compare` | **`symbols`**, `exchange`, **`codes`**, `origin=PROVIDER`, `asOf` | Tối đa 10 mã × 20 metric, định nghĩa/đơn vị/ngày riêng, `unknownCodes`. Mỗi mã là `MÃ` hoặc `MÃ:SÀN` (vd. `ABC:HOSE,ABC:HNX`); `exchange` áp dụng cho mã không ghi sàn. Mỗi metric có `metricState` (AVAILABLE, MISSING, AMBIGUOUS, NOT_COMPUTABLE), `reason`, `periodType`, `periodEnd` |
 | `/securities/{symbol}/foreign-trades` | `exchange`, `from`, `to`, `page=0`, `size=50` | Quan sát canonical + ACTIVATED, thứ tự ngày tăng, SHARES; thiếu khối lượng giữ null |
 | `/securities/{symbol}/reference-observations` | `exchange`, `from`, `to`, `page=0`, `size=25` | Snapshot tham chiếu ACTIVATED, quan sát mới trước; ngày hiệu lực giữ riêng |
 | `/analysis/availability` | Không | Trạng thái reader NEWS/scenario và registry Local AI nếu schema có; không gọi model |

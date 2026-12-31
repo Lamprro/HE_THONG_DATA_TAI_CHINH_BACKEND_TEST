@@ -143,6 +143,7 @@ class ReadSideHttpIsolatedIntegrationTests {
           "market_prices where security_id in " + securities,
           "security_foreign_observations where security_id in " + securities,
           "security_reference_observations where security_id in " + securities,
+          "local_ai_public_forecasts where security_id in " + securities,
           "security_index_memberships where security_id in " + securities,
           "index_prices where market_index_id in (select id from market_indices where code like '" + PREFIX + "%')",
           "market_indices where code like '" + PREFIX + "%'",
@@ -375,6 +376,7 @@ class ReadSideHttpIsolatedIntegrationTests {
     var row = only(items);
     assertThat(row.has("value") && row.get("value").isNull()).as("null value in " + row).isTrue();
     assertThat(row.path("valueText").asText()).contains("Không tính được").contains(reason);
+    assertThat(row.path("reason")).isEqualTo(row.path("valueText"));
   }
 
   @Test void ratiosAndGrowthMatchHandCalculationAndFollowRestatements() {
@@ -421,7 +423,8 @@ class ReadSideHttpIsolatedIntegrationTests {
         .path("data").path("securities")).path("metrics").get(0);
     assertThat(compared.path("metricState").asText()).isEqualTo("NOT_COMPUTABLE");
     assertThat(compared.get("value").isNull()).isTrue();
-    assertThat(compared.path("valueText").asText()).contains("mẫu số bằng 0");
+    assertThat(compared.path("reason").asText()).contains("mẫu số bằng 0");
+    assertThat(compared.path("periodType").asText()).isEqualTo("Q2");
     assertThat(get("/api/v1/market/screener?origin=DERIVED&metric=LIABILITIES_TO_EQUITY&min=0&asOf=2026-09-30&search=" + owner.symbol())
         .path("items")).isEmpty();
     int stored = db.queryForObject("select count(*) from financial_metrics where company_id=?", Integer.class, owner.company());
@@ -469,6 +472,9 @@ class ReadSideHttpIsolatedIntegrationTests {
         .collect(Collectors.groupingBy(m -> m.path("metricCode").asText()));
     assertThat(margins.get("NET_MARGIN")).allSatisfy(m -> {
       assertThat(m.path("asOfDate").asText()).isEqualTo("2026-06-30");
+      assertThat(m.path("periodType").asText()).isEqualTo("Q2");
+      assertThat(m.path("periodEnd").asText()).isEqualTo("2026-06-30");
+      assertThat(m.get("reason").isNull()).isTrue();
       assertThat(m.path("unit").asText()).isEqualTo("%");
       assertThat(m.path("sourceCode").asText()).isEqualTo("VNDIRECT");
       assertThat(m.path("calculationVersion").asText()).isEqualTo("historical-actual-ratios-v1");
@@ -476,9 +482,47 @@ class ReadSideHttpIsolatedIntegrationTests {
     number(margins.get("NET_MARGIN").get(0).path("value"), "12");
     number(margins.get("NET_MARGIN").get(1).path("value"), "8");
     number(margins.get("GROSS_MARGIN").get(0).path("value"), "25");
-    assertThat(margins.get("GROSS_MARGIN").get(1).get("value").isNull()).isTrue();
+    var unknown = margins.get("GROSS_MARGIN").get(1);
+    assertThat(unknown.get("value").isNull()).isTrue();
+    assertThat(unknown.path("metricState").asText()).isEqualTo("NOT_COMPUTABLE");
+    assertThat(unknown.path("reason").asText()).contains("thiếu số liệu tử số");
+    var absent = only(get("/api/v1/securities/compare?symbols=" + partial.symbol() + "&codes=ROE&asOf=2026-06-30")
+        .path("data").path("securities")).path("metrics").get(0);
+    assertThat(absent.path("metricState").asText()).isEqualTo("MISSING");
+    assertThat(absent.path("reason").asText()).isEqualTo("Chưa có số liệu");
+    assertThat(absent.get("periodEnd").isNull()).isTrue();
     refused("/api/v1/securities/compare?symbols=" + full.symbol() + ",NOTREAL9&codes=NET_MARGIN", 404);
     refused("/api/v1/securities/compare?symbols=&codes=NET_MARGIN", 400);
+  }
+
+  @Test void comparisonAcceptsAnExchangePerSymbol() {
+    var hose = listing("TWO");
+    var hnx = listing("TWO", "HNX", PREFIX + " namesake", null);
+    var other = listing("ONE");
+    String path = "/api/v1/securities/compare?codes=ROE&symbols=", symbol = hose.symbol();
+    var both = get(path + symbol + ":HOSE," + symbol + ":hnx," + symbol + ":HOSE," + other.symbol()).path("data").path("securities");
+    assertThat(values(both, "id")).containsExactly(hose.id().toString(), hnx.id().toString(), other.id().toString());
+    assertThat(values(both, "exchange")).containsExactly("HOSE", "HNX", "HOSE");
+    assertThat(values(get(path + symbol + ":HNX," + other.symbol() + "&exchange=HOSE").path("data").path("securities"), "exchange"))
+        .containsExactly("HNX", "HOSE");
+    refused(path + symbol, 409);
+    refused(path + symbol + ":UPCOM", 404);
+    refused(path + symbol + ":", 400);
+    refused(path + symbol + ":HOSE:HNX", 400);
+    refused(path + "," + symbol + ":HOSE", 400);
+    var eleven = IntStream.range(0, 11).mapToObj(i -> listing("LIM%02d".formatted(i)).symbol()).toList();
+    assertThat(get(path + String.join(",", eleven.subList(0, 10))).path("data").path("securities")).hasSize(10);
+    refused(path + String.join(",", eleven), 400);
+  }
+
+  @Test void publishedLocalForecastNamesItsPackageVersion() {
+    var owner = listing("LOC");
+    String insert = "insert into local_ai_public_forecasts(security_id,package_version,cutoff,public_result,visible,changed_by) values (?,?,'2026-06-30','{\"research\":true}',?,'fixture')";
+    db.update(insert, owner.id(), "market-suite-v2", true);
+    db.update(insert, owner.id(), "market-suite-v1", false);
+    var row = only(get("/api/v1/securities/" + owner.symbol() + "/local-ai-forecasts").path("items"));
+    assertThat(row.path("packageVersion").asText()).isEqualTo("market-suite-v2");
+    assertThat(row.path("research").asBoolean()).isTrue();
   }
 
   @Test void screenerCombinesFiltersSortsAndNeverTreatsMissingAsZero() {
@@ -507,6 +551,8 @@ class ReadSideHttpIsolatedIntegrationTests {
     assertThat(values(all, "symbol")).containsExactly(PREFIX + "SCB", PREFIX + "SCA", PREFIX + "SCD", PREFIX + "SCC");
     assertThat(all.get(3).get("value").isNull()).isTrue();
     assertThat(all.get(3).path("metricState").asText()).isEqualTo("MISSING");
+    assertThat(all.get(3).path("reason").asText()).isEqualTo("Chưa có số liệu");
+    assertThat(all.get(0).get("reason").isNull()).isTrue();
     assertThat(values(get(path).path("items"), "symbol")).hasSize(4);
   }
 

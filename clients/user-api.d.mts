@@ -19,8 +19,12 @@ export interface MatrixPoint { value: DecimalString | null; statementId: UUID; s
 export interface MatrixSeries { code: string; name: string | null; unit: string | null; scope: string | null; basis: string | null; currency: string | null; unitScale: DecimalString | null; values: Record<UUID, MatrixPoint> }
 export interface FinancialMatrix { security: Security; statementType: string; periods: Period[]; series: MatrixSeries[]; hasEarlierPeriods: boolean; missingCodes: string[] }
 export interface FinancialQuery extends Query { codes: string | readonly string[]; type?: 'BALANCE_SHEET' | 'INCOME_STATEMENT' | 'CASH_FLOW'; period?: 'QUARTER' | 'FY' | 'Q1' | 'Q2' | 'Q3' | 'Q4'; scope?: 'CONSOLIDATED' | 'SEPARATE' | 'UNKNOWN'; periodLimit?: number }
+/** Each symbol is SYMBOL or SYMBOL:EXCHANGE; `exchange` applies to entries without their own. */
 export interface CompareQuery extends Query { symbols: string | readonly string[]; codes: string | readonly string[]; origin?: 'PROVIDER' | 'DERIVED' }
-export interface MetricObservation extends Projection { code: string; value: DecimalString | null; valueText: string | null; asOfDate: string; unit: string | null; derived: boolean }
+export interface MetricObservation extends Projection { code: string; value: DecimalString | null; valueText: string | null; asOfDate: string; unit: string | null; derived: boolean; periodType: string | null; periodEnd: string | null; reason: string | null }
+export interface ComparedMetric extends Projection { metricCode: string; value: DecimalString | null; valueText: string | null; metricState: 'AVAILABLE' | 'MISSING' | 'AMBIGUOUS' | 'NOT_COMPUTABLE'; reason: string | null; asOfDate: string | null; periodType: string | null; periodEnd: string | null; unit: string | null; sourceCode: string | null }
+export interface Comparison extends Projection { asOf: string; origin: 'PROVIDER' | 'DERIVED'; unknownCodes: string[]; securities: (Security & { metrics: ComparedMetric[] })[] }
+export interface LocalForecast extends Projection { packageVersion: string }
 export interface DataStatus extends Projection { security: Security; availability: 'PARTIAL' | 'AVAILABLE_WITH_UNVERIFIED_HISTORY'; pointInTimeCertified: false; limitations: string[] }
 export interface Article extends Projection { id: UUID; title: string; url: string | null; hasContent: boolean; publishedAt: string | null; crawledAt: string; contentText?: string | null }
 export interface AnalysisAvailability extends Projection {
@@ -51,11 +55,11 @@ export interface UserApi {
   statementItems: SecurityList<Projection>;
   financials(symbol: string, query: FinancialQuery, options?: RequestOptions): Promise<Data<FinancialMatrix>>;
   screener: ListCall<Security & Projection>;
-  compare(query: CompareQuery, options?: RequestOptions): Promise<Data<Projection>>;
+  compare(query: CompareQuery, options?: RequestOptions): Promise<Data<Comparison>>;
   foreignTrades: SecurityList<Projection>; referenceObservations: SecurityList<Projection>;
   analysisAvailability(query?: Query, options?: RequestOptions): Promise<Data<AnalysisAvailability>>;
   overview: DetailCall<Overview>;
-  localForecasts: SecurityList<Projection>;
+  localForecasts: SecurityList<LocalForecast>;
   contract(query?: Query, options?: RequestOptions): Promise<Projection>;
 }
 export type ErrorKind = 'HTTP' | 'NETWORK' | 'TIMEOUT' | 'ABORTED' | 'INVALID_RESPONSE' | 'DB_TIMEOUT';

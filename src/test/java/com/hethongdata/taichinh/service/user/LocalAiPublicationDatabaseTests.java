@@ -51,15 +51,16 @@ class LocalAiPublicationDatabaseTests {
         var result = records.published(id, PageRequest.of(0, 1));
         assertThat(result.getTotalElements()).isEqualTo(1);
         var saved = mapper.readTree(result.getContent().getFirst());
+        assertThat(saved.path("packageVersion").asText()).isEqualTo("first");
         assertThat(saved.path("research").asBoolean()).isTrue();
         assertThat(saved.path("metrics").size()).isEqualTo(9);
         assertThat(saved.toString()).doesNotContain("sha256","request_id","input_hash");
         records.show(id, "older", LocalDate.parse("2024-12-31"), "{}", "admin");
         assertThat(records.published(id, PageRequest.of(0,1)).hasNext()).isTrue();
-        assertThat(records.published(id, PageRequest.of(1,1)).getContent()).containsExactly("{}");
+        assertThat(records.published(id, PageRequest.of(1,1)).getContent()).containsExactly("{\"packageVersion\": \"older\"}");
         service.hide(id,"first","admin");
         assertThat(records.visible(id,"first")).isFalse();
-        assertThat(records.published(id, PageRequest.of(0,10)).getContent()).containsExactly("{}");
+        assertThat(records.published(id, PageRequest.of(0,10)).getContent()).containsExactly("{\"packageVersion\": \"older\"}");
         var managed = service.managed("vn", 0, 1);
         assertThat(managed.total()).isEqualTo(2);
         var hidden = service.managed("VNM", 0, 10).items().stream().filter(v -> v.getVersion().equals("first")).findFirst().orElseThrow();

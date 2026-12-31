@@ -73,7 +73,7 @@ public class UserFinancialService {
     String selected = option(origin, Set.of("PROVIDER", "DERIVED"));
     Boolean derived = selected != null ? "DERIVED".equals(selected) : null;
     String cycle = period(period);
-    return publicPage(queryRepo.queryMetrics(company, values == null, values == null ? List.of() : values, derived, cycle, range.from(), range.to(), pageRequest(page, size, 100)),
+    return withReasons(queryRepo.queryMetrics(company, values == null, values == null ? List.of() : values, derived, cycle, range.from(), range.to(), pageRequest(page, size, 100)),
         "Only canonical VALID/WARNING stored metrics. Provider observations and Java-derived calculations remain distinguishable.",
         "asOfDate is the stored metric date, not a verified public availability timestamp. No computation or model execution occurs on reads.");
   }
@@ -211,21 +211,54 @@ public class UserFinancialService {
       throw new IllegalArgumentException("industry must be 1..200 characters");
     }
 
-    return publicPage(queryRepo.screenMetrics(searchTerm, exchangeCode, industry, metricCode, derived, range.to(), lower, upper, order, pageRequest(page, size, 100)),
+    return withReasons(queryRepo.screenMetrics(searchTerm, exchangeCode, industry, metricCode, derived, range.to(), lower, upper, order, pageRequest(page, size, 100)),
         COMPARISON_NOTE,
         "Only active tracked listings are screened. Missing or ambiguous values do not pass numeric bounds.");
   }
 
+  /** Each entry is SYMBOL or SYMBOL:EXCHANGE; the exchange parameter applies to entries without their own. */
+  private List<Map<String,Object>> listings(String symbols,String exchange) {
+    if (symbols == null || symbols.isBlank()) throw new IllegalArgumentException("A comma-separated code list is required");
+    if (symbols.length() > 820) throw new IllegalArgumentException("Code list is too long");
+    var profiles = new LinkedHashMap<Object, Map<String, Object>>();
+    for (String entry : new LinkedHashSet<>(List.of(symbols.toUpperCase(Locale.ROOT).split(",", -1)))) {
+      String[] parts = entry.split(":", -1);
+      if (parts.length > 2) throw new IllegalArgumentException("Use SYMBOL or SYMBOL:EXCHANGE");
+      var profile = read.resolve(parts[0], parts.length == 2 ? code(parts[1]) : exchange);
+      profiles.putIfAbsent(profile.get("id"), profile);
+      if (profiles.size() > 10) throw new IllegalArgumentException("At most 10 distinct codes");
+    }
+    return List.copyOf(profiles.values());
+  }
+
+  private static Page<Map<String,Object>> withReasons(org.springframework.data.domain.Page<Map<String,Object>> rows, String... notes) {
+    var page = publicPage(rows, notes);
+    page.items().forEach(UserFinancialService::explain);
+    return page;
+  }
+
+  /** States why a requested metric has no value; null when there is one or no metric was requested. */
+  private static void explain(Map<String,Object> row) {
+    Object state = row.get("metricState");
+    String reason = null;
+    if (row.get("value") == null) {
+      if ("AMBIGUOUS".equals(state)) reason = "Có nhiều giá trị cùng ngày, chưa xác định được giá trị đúng";
+      else if (row.get("valueText") != null) reason = row.get("valueText").toString();
+      else if ("MISSING".equals(state) && row.get("metricCode") != null) reason = "Chưa có số liệu";
+    }
+    row.put("reason", reason);
+  }
+
   public Data<Map<String,Object>> compare(String symbols,String exchange,String codes,String origin,LocalDate asOf) {
     var selected = codes(codes, 20);
-    var requested = codes(symbols, 10);
     boolean derived = isDerived(origin);
     var range = window(asOf, asOf, 0, 0);
-    var profiles = requested.stream().map(symbol -> read.resolve(symbol, exchange)).toList();
+    var profiles = listings(symbols, exchange);
     var securityIds = profiles.stream().map(s -> UUID.fromString(s.get("id").toString())).toList();
     var definitions = publicRows(queryRepo.findMetricDefinitionsByCodes(selected));
     var known = definitions.stream().map(d -> d.get("code").toString()).toList();
     var rows = publicRows(queryRepo.findSecurityMetricRows(securityIds, selected, derived, range.to()));
+    rows.forEach(UserFinancialService::explain);
     var items = new ArrayList<Map<String, Object>>();
     for (var profile : profiles) {
       var item = new LinkedHashMap<>(profile);

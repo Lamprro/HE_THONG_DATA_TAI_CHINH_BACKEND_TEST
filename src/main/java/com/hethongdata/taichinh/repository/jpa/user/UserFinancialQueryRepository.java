@@ -337,7 +337,8 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
             c.industryName as industryName, c.sectorName as sectorName , d.code as metricCode,
             d.name as metricName, d.unit as unit, metric.value as value, metric.valueText as valueText,
             :derived as derived, metric.calculationVersion as calculationVersion,
-            metric.asOfDate as asOfDate, metric.source as sourceCode, metric.quality as qualityStatus,
+            metric.asOfDate as asOfDate, metric.periodType as periodType, metric.periodEnd as periodEnd,
+            metric.source as sourceCode, metric.quality as qualityStatus,
             coalesce(metric.candidates, 0) as candidateCount,
         case when metric.candidates > 1 then 'AMBIGUOUS' when metric.candidates is null then 'MISSING'
             when metric.value is null and metric.calculationVersion = 'historical-actual-ratios-v1' then 'NOT_COMPUTABLE' else 'AVAILABLE' end as metricState
@@ -349,9 +350,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
             case when count(*) = 1 then min(m.valueText) end as valueText,
             case when count(*) = 1 then min(m.qualityStatus) end as quality,
             case when count(*) = 1 then min(m.calculationVersion) end as calculationVersion,
-            case when count(*) = 1 then min(ds.code) end as source
+            case when count(*) = 1 then min(ds.code) end as source,
+            case when count(*) = 1 then min(fp.periodType) end as periodType,
+            case when count(*) = 1 then min(fp.endDate) end as periodEnd
             FROM FinancialMetricEntity m
             LEFT JOIN DataSourceEntity ds on ds.id = m.dataSourceId
+            LEFT JOIN FinancialPeriodEntity fp on fp.id = m.financialPeriodId
             WHERE m.companyId = s.companyId
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id
@@ -387,9 +391,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
             case when count(*) = 1 then min(m.valueText) end as valueText,
             case when count(*) = 1 then min(m.qualityStatus) end as quality,
             case when count(*) = 1 then min(m.calculationVersion) end as calculationVersion,
-            case when count(*) = 1 then min(ds.code) end as source
+            case when count(*) = 1 then min(ds.code) end as source,
+            case when count(*) = 1 then min(fp.periodType) end as periodType,
+            case when count(*) = 1 then min(fp.endDate) end as periodEnd
             FROM FinancialMetricEntity m
             LEFT JOIN DataSourceEntity ds on ds.id = m.dataSourceId
+            LEFT JOIN FinancialPeriodEntity fp on fp.id = m.financialPeriodId
             WHERE m.companyId = s.companyId
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id
@@ -438,6 +445,7 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
         SELECT s.id as securityId, d.code as metricCode, d.name as metricName, d.unit as unit,
             metric.value as value, metric.valueText as valueText, :derived as derived,
             metric.calculationVersion as calculationVersion, metric.asOfDate as asOfDate,
+            metric.periodType as periodType, metric.periodEnd as periodEnd,
             metric.source as sourceCode, metric.quality as qualityStatus, coalesce(metric.candidates,
             0) as candidateCount,
         case when metric.candidates > 1 then 'AMBIGUOUS' when metric.candidates is null then 'MISSING'
@@ -450,9 +458,12 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
             case when count(*) = 1 then min(m.valueText) end as valueText,
             case when count(*) = 1 then min(m.qualityStatus) end as quality,
             case when count(*) = 1 then min(m.calculationVersion) end as calculationVersion,
-            case when count(*) = 1 then min(ds.code) end as source
+            case when count(*) = 1 then min(ds.code) end as source,
+            case when count(*) = 1 then min(fp.periodType) end as periodType,
+            case when count(*) = 1 then min(fp.endDate) end as periodEnd
             FROM FinancialMetricEntity m
             LEFT JOIN DataSourceEntity ds on ds.id = m.dataSourceId
+            LEFT JOIN FinancialPeriodEntity fp on fp.id = m.financialPeriodId
             WHERE m.companyId = s.companyId
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id

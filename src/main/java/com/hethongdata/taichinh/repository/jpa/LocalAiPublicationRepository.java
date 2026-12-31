@@ -40,7 +40,8 @@ public interface LocalAiPublicationRepository extends JpaRepository<SecurityEnti
     int restore(UUID security, String version, String actor);
 
     @Query(value = """
-            SELECT CAST(public_result AS text) FROM local_ai_public_forecasts
+            SELECT CAST(public_result || jsonb_build_object('packageVersion', package_version) AS text)
+            FROM local_ai_public_forecasts
             WHERE security_id=:security AND visible
             ORDER BY cutoff DESC, published_at DESC, package_version DESC
             """, countQuery = """

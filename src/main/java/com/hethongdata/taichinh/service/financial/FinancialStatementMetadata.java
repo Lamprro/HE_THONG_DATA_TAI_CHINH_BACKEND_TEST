@@ -90,7 +90,7 @@ public record FinancialStatementMetadata(String reportScope, String periodBasis,
         provenance.put("metadata_completeness", missing.isEmpty() ? "COMPLETE_REQUIRES_SOURCE_REVIEW" : "INCOMPLETE");
         // Completeness is not proof that a current vendor value existed at publication.
         provenance.put("automatically_certifies_historical_vintage", false);
-        boolean inferredVndirect = (metadata.get("currency") == null || metadata.get("unit_scale") == null)
+        boolean inferredVndirect = (!metadata.hasNonNull("currency") || !metadata.hasNonNull("unit_scale"))
                 && "vndirect".equalsIgnoreCase(metadata.path("provider").asText(root.path("provider").asText()));
         if (inferredVndirect) {
             var repair = provenance.putObject("repair");
@@ -101,6 +101,13 @@ public record FinancialStatementMetadata(String reportScope, String periodBasis,
             repair.put("receipt", "RECEIPT_FINANCIAL_METADATA_REPAIR_20261121.json");
         }
         return new FinancialStatementMetadata(scope, basis, currency, scale, published, provenance);
+    }
+
+    /** New data must state its own unit; the VNDirect default above only describes statements stored before that. */
+    public FinancialStatementMetadata requireStatedUnit() {
+        require(currency != null && unitScale != null && !provenance.path("repair").path("inferred").asBoolean(),
+                "Statement does not state a verified currency and unit_scale");
+        return this;
     }
 
     private static void require(boolean condition, String message) {

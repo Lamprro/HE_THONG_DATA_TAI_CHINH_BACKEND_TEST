@@ -125,17 +125,17 @@ public class ValidationRuleExecutionService {
 
     private Outcome financialMetadata(JsonNode root) {
         if (root == null || !root.has("financial_metadata"))
-            return new Outcome("SKIP", "LEGACY_UNVERIFIED", null, "Legacy payload has no metadata evidence contract");
+            return fail("financial_metadata", "currency and unit_scale", "Statement has no metadata stating its currency and unit_scale");
         try {
             String type = "balance_sheet".equals(root.path("dataset").asText()) ? "BALANCE_SHEET" : "SOURCE_STATEMENT";
             var periods = root.path("financial_metadata").path("periods");
             if (periods.isObject() && !periods.isEmpty()) {
                 var dates = periods.fieldNames();
                 while (dates.hasNext()) com.hethongdata.taichinh.service.financial.FinancialStatementMetadata.parse(
-                    root, java.time.LocalDate.parse(dates.next()), type);
+                    root, java.time.LocalDate.parse(dates.next()), type).requireStatedUnit();
             } else com.hethongdata.taichinh.service.financial.FinancialStatementMetadata.parse(
-                root, java.time.LocalDate.of(1900,1,1), type);
-            return new Outcome("PASS", null, null, "Metadata evidence contract valid; UNKNOWN remains unverified");
+                root, java.time.LocalDate.of(1900,1,1), type).requireStatedUnit();
+            return new Outcome("PASS", null, null, "Currency and unit_scale stated with evidence; other UNKNOWN metadata remains unverified");
         } catch (RuntimeException e) { return fail("financial_metadata", "source-backed metadata", e.getMessage()); }
     }
 

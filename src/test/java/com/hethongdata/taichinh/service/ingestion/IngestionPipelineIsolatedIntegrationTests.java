@@ -100,6 +100,8 @@ class IngestionPipelineIsolatedIntegrationTests {
     @Autowired DataSourcePersistenceService sources;
     @Autowired IngestionJobService jobs;
     @Autowired IngestionJobScheduler scheduler;
+    @Autowired IngestionService ingestion;
+    @Autowired com.hethongdata.taichinh.service.admin.AdminPipelineService pipeline;
     @Autowired SchedulerControls controls;
     @Autowired StringRedisTemplate redis;
     @Autowired NativeJobGuard guard;
@@ -115,6 +117,7 @@ class IngestionPipelineIsolatedIntegrationTests {
         assertThat(db.queryForObject("SELECT current_schema()", String.class)).isEqualTo(SCHEMA);
         db.execute("ALTER TABLE market_prices DROP CONSTRAINT IF EXISTS fixture_reject_price");
         db.execute("TRUNCATE validation_results,market_prices,raw_payloads,data_versions,ingestion_runs,ingestion_jobs,"
+                + "financial_statement_items,financial_statements,financial_periods,"
                 + "admin_commands,data_correction_audit,securities,companies,data_sources");
         redis.delete("financial:schedulers:enabled");
         clock(Instant.now());
@@ -135,6 +138,7 @@ class IngestionPipelineIsolatedIntegrationTests {
 
     void clock(Instant now) {
         ReflectionTestUtils.setField(jobs, "clock", Clock.fixed(now, ZoneOffset.UTC));
+        ReflectionTestUtils.setField(ingestion, "clock", Clock.fixed(now, ZoneOffset.UTC));
     }
 
     UUID createJob(String source, String code, String cron, JsonNode parameters) throws Exception {
@@ -364,7 +368,141 @@ class IngestionPipelineIsolatedIntegrationTests {
         assertThat(controls.enabled(SchedulerControls.Group.INGESTION)).isTrue();
     }
 
+    @Test
+    void runInterruptedByACrashIsNotRepeatedInItsPeriodAndDoesNotBlockTheNextOne() {
+        schedule(fetchJob, NINE_AM_VIETNAM.minusSeconds(3600));
+        clock(NINE_AM_VIETNAM);
+        scheduler.poll();
+        // The process died before finishing this run.
+        db.update("UPDATE ingestion_runs SET status='RUNNING',finished_at=NULL,started_at=?", Timestamp.from(NINE_AM_VIETNAM));
+        clock(NINE_AM_VIETNAM.plusSeconds(600));
+        scheduler.poll();
+        assertThat(count("ingestion_runs")).isEqualTo(1);
+        clock(NINE_AM_VIETNAM.plus(Duration.ofDays(1)));
+        scheduler.poll();
+        assertThat(count("ingestion_runs WHERE status='SUCCESS'")).isEqualTo(1);
+        assertThat(count("ingestion_runs")).isEqualTo(2);
+    }
+
+    @Test
+    void halfPastMidnightInVietnamUsesTheNewVietnamDate() throws Exception {
+        UUID midnight = createJob("VNDIRECT", "FIXTURE_FPT_MIDNIGHT", "0 30 17 * * *", json.createObjectNode()
+                .put("operation", "OHLCV").put("provider", "vndirect").put("symbol", "FPT").put("lookbackDays", 5));
+        db.update("UPDATE ingestion_jobs SET is_active=false WHERE id<>?", midnight);
+        Instant halfPast = Instant.parse("2026-03-03T17:30:00Z"); // 00:30 on 4 March in Vietnam, still 3 March in UTC
+        schedule(midnight, halfPast.minusSeconds(3600));
+        clock(halfPast.minusSeconds(1));
+        scheduler.poll();
+        assertThat(count("ingestion_runs")).isZero();
+        clock(halfPast);
+        scheduler.poll();
+        scheduler.poll();
+        assertThat(count("ingestion_runs WHERE ingestion_job_id=? AND status='SUCCESS'", midnight)).isEqualTo(1);
+        var request = org.mockito.ArgumentCaptor.forClass(ExternalFetchRequest.class);
+        verify(provider, times(1)).fetch(request.capture());
+        assertThat(request.getValue().endDate()).isEqualTo(LocalDate.of(2026, 3, 4));
+        assertThat(request.getValue().startDate()).isEqualTo(LocalDate.of(2026, 2, 27));
+    }
+
     // ---- run, validate, activate
+
+    @Test
+    void sourceRateLimitBehindTheGatewayKeepsItsCause() throws Exception {
+        for (String reason : List.of("HTTP_429", "RATE_LIMIT_EXCEEDED")) {
+            var body = json.createObjectNode();
+            body.putObject("detail").put("provider", "vndirect").put("provider_error", reason);
+            reply(body, 502);
+            assertThatThrownBy(() -> jobs.runNow(fetchJob)).isInstanceOfSatisfying(IngestionExecutionException.class, failure -> {
+                assertThat(failure.category()).isEqualTo(ExternalErrorCategory.RATE_LIMIT);
+                assertThat(failure.upstreamStatus()).isEqualTo(reason.startsWith("HTTP") ? 429 : 502);
+            });
+        }
+        assertThat(count("ingestion_runs WHERE status='FAILED' AND response_http_status=502"
+                + " AND metadata->>'errorCategory'='RATE_LIMIT' AND metadata->>'upstreamStatus'='429'"
+                + " AND error_message='Upstream returned HTTP 429'")).isEqualTo(1);
+        assertThat(count("ingestion_jobs WHERE id=? AND is_active", fetchJob)).isEqualTo(1);
+        var invalid = json.createObjectNode();
+        invalid.putObject("detail").put("provider_error", "INVALID_JSON");
+        reply(invalid, 502);
+        assertThatThrownBy(() -> jobs.runNow(fetchJob)).isInstanceOfSatisfying(IngestionExecutionException.class,
+                failure -> assertThat(failure.category()).isEqualTo(ExternalErrorCategory.UPSTREAM_SERVER));
+    }
+
+    @Test
+    void resultsKeepTheRuleAsItWasApplied() {
+        UUID raw = jobs.runNow(fetchJob).rawPayloadId();
+        validation.validate(raw);
+        assertThat(count("validation_results WHERE raw_payload_id=?", raw)).isPositive();
+        assertThat(count("validation_results v JOIN validation_rules r ON r.id=v.validation_rule_id WHERE raw_payload_id=?"
+                + " AND v.rule_snapshot IS DISTINCT FROM jsonb_build_object('id',r.id,'code',r.code,'executor',r.executor_key,"
+                + "'severity',r.severity,'config',r.rule_config)", raw)).isZero();
+        assertThat(count("raw_payloads WHERE id=? AND payload=?::jsonb", raw,
+                db.queryForObject("SELECT response_snapshot::text FROM ingestion_runs", String.class))).isEqualTo(1);
+    }
+
+    ObjectNode statement(int value) {
+        var body = json.createObjectNode().put("provider", "vndirect").put("dataset", "balance_sheet").put("symbol", "FPT")
+                .put("retrieved_at", Instant.now().toString()).put("count", 1);
+        body.putArray("data").addObject().put("itemCode", "12700").put("itemVnName", "Tổng tài sản")
+                .put("fiscalDate", "2025-12-31").put("reportType", "QUARTER").put("numericValue", value);
+        var metadata = body.putObject("financial_metadata").put("schema_version", "financial.metadata.v1")
+                .put("provider", "vndirect").put("currency", "VND").put("unit_scale", 1);
+        var evidence = metadata.putObject("evidence");
+        evidence.putArray("currency").addObject().put("normalized", "VND");
+        evidence.putArray("unit_scale").addObject().put("normalized", 1);
+        evidence.putArray("period_basis").addObject().put("normalized", "POINT_IN_TIME");
+        return body;
+    }
+
+    @Test
+    void statementWithoutAStatedUnitIsQuarantinedAndTheOldStatementStaysPublic() throws Exception {
+        UUID fetch = createJob("VNDIRECT", "FIXTURE_FPT_BALANCE", null, json.createObjectNode()
+                .put("operation", "FINANCIAL_STATEMENT").put("provider", "vndirect").put("symbol", "FPT")
+                .set("parameters", json.createObjectNode().put("statement", "balance_sheet")));
+        db.update("UPDATE ingestion_jobs SET dataset_type='FINANCIAL_STATEMENT' WHERE id=?", fetch);
+        UUID build = createJob("PYTHON_GATEWAY", "FINANCIAL_STATEMENT_BUILD", null, json.createObjectNode());
+        reply(statement(500), 200);
+        var good = validation.validate(jobs.runNow(fetch).rawPayloadId());
+        assertThat(good.status()).isEqualTo("ACCEPTED");
+        assertThat(jobs.runNow(build).status()).isEqualTo("SUCCESS");
+        String published = "SELECT jsonb_agg(to_jsonb(s))::text FROM financial_statements s WHERE is_canonical AND is_current";
+        String before = db.queryForObject(published, String.class);
+        assertThat(before).contains("\"unit_scale\": 1");
+
+        var noCurrency = statement(900);
+        ((ObjectNode) noCurrency.path("financial_metadata")).putNull("currency");
+        var noScale = statement(900);
+        ((ObjectNode) noScale.path("financial_metadata")).remove("unit_scale");
+        var badScale = statement(900);
+        ((ObjectNode) badScale.path("financial_metadata")).put("unit_scale", 0);
+        var badCurrency = statement(900);
+        ((ObjectNode) badCurrency.path("financial_metadata")).put("currency", "dong");
+        var noMetadata = statement(900);
+        noMetadata.remove("financial_metadata");
+        for (var bad : List.of(noCurrency, noScale, badScale, badCurrency, noMetadata)) {
+            reply(bad, 200);
+            var raw = jobs.runNow(fetch).rawPayloadId();
+            var outcome = validation.validate(raw);
+            assertThat(outcome.status()).isEqualTo("REJECTED");
+            assertThat(outcome.dataVersionId()).isNull();
+            assertThat(count("validation_results WHERE raw_payload_id=? AND rule_code='FINANCIAL_METADATA_VALID'"
+                    + " AND result_status='FAIL' AND handling_status='OPEN' AND message IS NOT NULL", raw)).isEqualTo(1);
+        }
+        assertThat(jobs.runNow(build).status()).isEqualTo("SUCCESS");
+        assertThat(db.queryForObject(published, String.class)).isEqualTo(before);
+
+        // Without the rule the builder still refuses it.
+        db.update("UPDATE validation_rules SET is_active=false WHERE code='FINANCIAL_METADATA_VALID'");
+        try {
+            reply(noMetadata, 200);
+            validation.validate(jobs.runNow(fetch).rawPayloadId());
+            assertThat(jobs.runNow(build).status()).isEqualTo("COMPLETED_WITH_REJECTIONS");
+        } finally {
+            db.update("UPDATE validation_rules SET is_active=true WHERE code='FINANCIAL_METADATA_VALID'");
+        }
+        assertThat(db.queryForObject(published, String.class)).isEqualTo(before);
+        assertThat(count("data_versions WHERE status='REJECTED' AND notes LIKE '%currency and unit_scale%'")).isEqualTo(1);
+    }
 
     @Test
     void concurrentRunsOfOneJobGiveOneRunAndAnExplicitConflict() throws Exception {
@@ -464,6 +602,11 @@ class IngestionPipelineIsolatedIntegrationTests {
         assertThat(fetchValidateBuild()).isEqualTo("COMPLETED_WITH_REJECTIONS");
         assertThat(count("market_prices")).isZero();
         assertThat(count("data_versions WHERE status='REJECTED' AND notes LIKE '%price_unit%'")).isEqualTo(1);
+        assertThat(count("ingestion_runs WHERE status='FAILED' AND metadata->>'errorCategory'='DATA_REJECTED'"
+                + " AND error_message LIKE 'MARKET_PRICE_BUILD rejected version%price_unit%'")).isEqualTo(1);
+        var result = pipeline.processRun(jobs.runNow(fetchJob).runId(), ignored -> {});
+        assertThat(result.path("status").asText()).isEqualTo("REJECTED");
+        assertThat(result.path("reason").asText()).contains("price_unit");
     }
 
     @Test
@@ -476,7 +619,15 @@ class IngestionPipelineIsolatedIntegrationTests {
 
         db.execute("ALTER TABLE market_prices ADD CONSTRAINT fixture_reject_price CHECK (close_price<>120)");
         reply(120);
-        assertThat(fetchValidateBuild()).isEqualTo("COMPLETED_WITH_REJECTIONS");
+        assertThatThrownBy(this::fetchValidateBuild).isInstanceOfSatisfying(IngestionExecutionException.class, failure -> {
+            assertThat(failure.category()).isEqualTo(ExternalErrorCategory.INTERNAL_ERROR);
+            assertThat(failure).hasMessageContaining("fixture_reject_price").hasMessageContaining(failure.runId().toString())
+                    .hasMessageNotContainingAny("insert", "INSERT", "SQL", "Exception");
+            assertThat(count("ingestion_runs WHERE id=? AND status='FAILED' AND error_message=?"
+                    + " AND metadata->>'errorCategory'='INTERNAL_ERROR'", failure.runId(), failure.getMessage())).isEqualTo(1);
+        });
+        assertThat(db.queryForObject("SELECT notes FROM data_versions WHERE status='REJECTED'", String.class))
+                .contains("fixture_reject_price").doesNotContainIgnoringCase("insert into");
         assertThat(canonicalClose()).isEqualByComparingTo("100");
         assertThat(db.queryForObject("SELECT data_version_id FROM market_prices", UUID.class)).isEqualTo(first);
         assertThat(db.queryForObject("SELECT status FROM data_versions WHERE id=?", String.class, first)).isEqualTo("ACTIVATED");

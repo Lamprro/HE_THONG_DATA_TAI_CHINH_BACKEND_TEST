@@ -44,9 +44,12 @@ public class MacroObservationEntity {
     }
 
     public void replace(BigDecimal value, UUID rawPayloadId, UUID versionId) {
+        boolean firstValue = this.value == null && value != null;
         this.value = value;
         this.rawPayloadId = rawPayloadId;
         this.dataVersionId = versionId;
         updatedAt = Instant.now();
+        // Forecasts read created_at as the moment the value became known.
+        if (firstValue) createdAt = updatedAt;
     }
 }

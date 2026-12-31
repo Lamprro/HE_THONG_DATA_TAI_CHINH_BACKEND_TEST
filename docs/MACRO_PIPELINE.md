@@ -46,7 +46,7 @@ Python commit `40337aa52ee23f406028c10d88aba0f21f729b24`, production READY trên
 
 Tổng: **11 series / 137 observations** (95 năm + 42 quý). Lãi suất cho vay và
 tiền gửi không phải lãi suất điều hành. Catalog hiện chưa có GDP quý. Nguồn thiếu
-kỳ trả `missing_periods`; không ghi observation null/giả. Mỗi chuỗi giữ đơn vị riêng.
+kỳ trả `missing_periods`; build ghi kỳ đó với `value=null` khi chưa có giá trị và không bao giờ xóa giá trị đã lưu. Mỗi chuỗi giữ đơn vị riêng.
 
 Nguồn gốc: [World Bank API](https://datahelpdesk.worldbank.org/knowledgebase/articles/898581-api-basic-call-structures),
 [BIS Vietnam exchange rate](https://data.bis.org/topics/XRU/BIS,WS_XRU,1.0/Q.VN.VND.A).

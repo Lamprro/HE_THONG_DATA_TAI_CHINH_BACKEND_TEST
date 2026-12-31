@@ -36,6 +36,17 @@ class MacroPayloadParserTests {
     }
 
     @Test
+    void readsMissingPeriodsAndRejectsUnusableOnes() throws Exception {
+        var p = payload();
+        ((ObjectNode) p.path("data").get(0)).putArray("missing_periods").add("2026-Q1");
+        assertThat(parser.parse(p, "bis").series().getFirst().missing()).containsExactly(java.time.LocalDate.of(2026, 3, 31));
+        for (String bad : java.util.List.of("2026-Q2", "2026-Q5", "2015-Q4", "2026", "2026-Q4")) {
+            ((ObjectNode) p.path("data").get(0)).putArray("missing_periods").add(bad);
+            assertThatThrownBy(() -> parser.parse(p, "bis")).as(bad).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void rejectsWrongCountryProviderAndUnits() throws Exception {
         var p = payload();
         p.put("country_code", "USA");

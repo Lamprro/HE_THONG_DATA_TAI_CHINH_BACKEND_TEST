@@ -18,7 +18,7 @@ public interface MacroSeriesJpaRepository extends JpaRepository<MacroSeriesEntit
     @Query(value = """
             SELECT s.code, s.name, s.country_code, s.frequency, s.unit, count(o.id) AS observation_count,
                    min(o.observation_date) AS first_period_end, max(o.observation_date) AS last_period_end
-            FROM macro_series s LEFT JOIN macro_observations o ON o.macro_series_id = s.id
+            FROM macro_series s LEFT JOIN macro_observations o ON o.macro_series_id = s.id AND o.value IS NOT NULL
             WHERE s.country_code = 'VNM' GROUP BY s.id ORDER BY s.code
             """, nativeQuery = true)
     List<Map<String, Object>> vietnamCoverage();

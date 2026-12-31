@@ -118,6 +118,8 @@ class MacroPipelineIntegrationTests {
 
     @Autowired JdbcTemplate db;
     @Autowired MacroJobCatalogService catalog;
+    @Autowired com.hethongdata.taichinh.repository.jpa.macro.MacroSeriesJpaRepository coverage;
+    @Autowired com.hethongdata.taichinh.service.user.UserMarketService market;
     @Autowired IngestionJobService jobs;
     @Autowired ObjectMapper json;
     @Autowired MacroWorkflowPersistenceService writes;
@@ -204,6 +206,42 @@ class MacroPipelineIntegrationTests {
                 .isEqualByComparingTo("26000");
         assertThat(count("raw_payloads")).isEqualTo(3);
         assertThat(count("macro_observations")).isEqualTo(1);
+    }
+
+    @Test
+    void periodsWithoutASourceValueAreStoredAsNullUntilAValueArrives() throws Exception {
+        String rows = "SELECT observation_date||'='||coalesce(trim_scale(value)::text,'null') FROM macro_observations ORDER BY observation_date";
+        var first = MacroPayloadParserTests.payload();
+        var series = (com.fasterxml.jackson.databind.node.ObjectNode) first.path("data").get(0);
+        series.putArray("missing_periods").add("2025-Q4").add("2026-Q1");
+        reply(first.toString(), Instant.parse("2026-10-09T00:00:00Z"));
+        assertThat(jobs.runNow(jobId).status()).isEqualTo("SUCCESS");
+        assertThat(db.queryForList(rows, String.class))
+                .containsExactly("2025-12-31=null", "2026-03-31=null", "2026-06-30=25000.123456");
+        assertThat(jobs.runNow(jobId).status()).isEqualTo("NO_CHANGE");
+        assertThat(db.queryForMap("SELECT count(o.value) stored FROM macro_observations o").get("stored")).isEqualTo(1L);
+        db.update("UPDATE macro_observations SET created_at='2026-01-01Z'");
+
+        // 2026-Q1 gets its value; 2026-Q2 disappears from the source but the stored value stays.
+        var second = MacroPayloadParserTests.payload();
+        series = (com.fasterxml.jackson.databind.node.ObjectNode) second.path("data").get(0);
+        series.putArray("missing_periods").add("2025-Q4").add("2026-Q2");
+        var observation = (com.fasterxml.jackson.databind.node.ObjectNode) series.path("observations").get(0);
+        observation.put("period", "2026-Q1").put("observation_date", "2026-03-31");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) observation.path("source_record")).put("TIME_PERIOD", "2026-Q1");
+        reply(second.toString(), Instant.parse("2026-10-09T05:00:00Z"));
+        assertThat(jobs.runNow(jobId).status()).isEqualTo("SUCCESS");
+        assertThat(db.queryForList(rows, String.class))
+                .containsExactly("2025-12-31=null", "2026-03-31=25000.123456", "2026-06-30=25000.123456");
+        // A forecast must not see the value earlier than it was stored.
+        assertThat(db.queryForList("SELECT observation_date::text FROM macro_observations WHERE created_at>'2026-01-02Z'", String.class))
+                .containsExactly("2026-03-31");
+        assertThat(coverage.vietnamCoverage().stream().filter(row -> "VN_USD_VND_QUARTER_AVG".equals(row.get("code"))).findFirst()
+                .orElseThrow().get("observation_count")).isEqualTo(2L);
+        UUID id = db.queryForObject("SELECT id FROM macro_series WHERE code='VN_USD_VND_QUARTER_AVG'", UUID.class);
+        var values = market.macro(id, LocalDate.of(2025, 1, 1), LocalDate.of(2026, 10, 1), 0, 10).items();
+        assertThat(values).extracting(row -> row.get("date")).containsExactly("2025-12-31", "2026-03-31", "2026-06-30");
+        assertThat(values.getFirst()).containsEntry("value", null);
     }
 
     @Test

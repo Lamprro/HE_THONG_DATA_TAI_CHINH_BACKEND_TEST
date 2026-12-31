@@ -100,20 +100,7 @@ public class MacroPayloadParser {
                 require(
                         seen.add(date) && !date.isBefore(start) && !date.isAfter(end),
                         "Duplicate/out-of-window macro observation");
-                if (frequency.equals("YEARLY"))
-                    require(
-                            date.equals(LocalDate.of(date.getYear(), 12, 31))
-                                    && period.equals(Integer.toString(date.getYear())),
-                            "Invalid annual period");
-                else if (frequency.equals("MONTHLY")) {
-                    require(YearMonth.parse(period).atEndOfMonth().equals(date), "Invalid native monthly period");
-                } else {
-                    int quarter = (date.getMonthValue() - 1) / 3 + 1;
-                    require(
-                            date.equals(YearMonth.of(date.getYear(), quarter * 3).atEndOfMonth())
-                                    && period.equals(date.getYear() + "-Q" + quarter),
-                            "Invalid quarter period");
-                }
+                require(periodEnd(frequency, period).equals(date), "Observation date is not the end of its period");
                 require(
                         o.path("value").isNumber() && o.path("source_record").isObject(),
                         "Missing numeric value/source evidence");
@@ -152,6 +139,14 @@ public class MacroPayloadParser {
                 observations.add(new Observation(date, value));
                 count++;
             }
+            List<LocalDate> missing = new ArrayList<>();
+            for (JsonNode period : s.path("missing_periods")) {
+                LocalDate date = periodEnd(frequency, period.asText());
+                require(
+                        seen.add(date) && !date.isBefore(start) && !date.isAfter(end),
+                        "Duplicate/out-of-window missing macro period");
+                missing.add(date);
+            }
             series.add(
                     new Series(
                             code,
@@ -159,7 +154,8 @@ public class MacroPayloadParser {
                             frequency,
                             unit,
                             description + " Source indicator: " + indicator,
-                            List.copyOf(observations)));
+                            List.copyOf(observations),
+                            List.copyOf(missing)));
         }
         require(
                 count > 0
@@ -167,6 +163,22 @@ public class MacroPayloadParser {
                         && count == root.path("observation_count").asInt(-1),
                 "Macro observation count mismatch/empty batch");
         return new Batch(provider, List.copyOf(series), count);
+    }
+
+    private LocalDate periodEnd(String frequency, String period) {
+        String format = switch (frequency) {
+            case "YEARLY" -> "\\d{4}";
+            case "MONTHLY" -> "\\d{4}-(0[1-9]|1[0-2])";
+            default -> "\\d{4}-Q[1-4]";
+        };
+        require(period.matches(format), "Invalid native " + frequency.toLowerCase(Locale.ROOT) + " period");
+        int year = Integer.parseInt(period.substring(0, 4));
+        int month = switch (frequency) {
+            case "YEARLY" -> 12;
+            case "MONTHLY" -> Integer.parseInt(period.substring(5));
+            default -> 3 * Integer.parseInt(period.substring(6));
+        };
+        return YearMonth.of(year, month).atEndOfMonth();
     }
 
     private String text(JsonNode n, String key) {
@@ -188,7 +200,8 @@ public class MacroPayloadParser {
             String frequency,
             String unit,
             String description,
-            List<Observation> observations) {}
+            List<Observation> observations,
+            List<LocalDate> missing) {}
 
     public record Batch(String provider, List<Series> series, int count) {}
 }

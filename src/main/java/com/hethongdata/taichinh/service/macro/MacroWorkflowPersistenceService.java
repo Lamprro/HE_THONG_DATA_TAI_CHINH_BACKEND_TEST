@@ -101,6 +101,12 @@ public class MacroWorkflowPersistenceService {
                     updated++;
                 }
             }
+            // A period the source lists without a value stays visible as a gap; a stored value is never cleared.
+            for (var date : series.missing()) {
+                if (observations.findByMacroSeriesIdAndObservationDate(seriesId, date).isPresent()) continue;
+                observations.save(MacroObservationEntity.create(seriesId, date, null, raw.getId(), versionId));
+                inserted++;
+            }
         }
         var counts =
                 Map.of(

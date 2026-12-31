@@ -133,6 +133,8 @@ public class FinancialMetricWorkflowService {
                 d("GROSS_MARGIN", "Gross margin", "PROFITABILITY", "Gross profit over net sales", "GROSS_PROFIT / NET_SALES * 100", "%", true),
                 d("OPERATING_MARGIN", "Operating margin", "PROFITABILITY", "Operating profit over net sales", "NET_PROFIT_FROM_OPERATING_ACTIVITIES / NET_SALES * 100", "%", true),
                 d("NET_MARGIN", "Net margin", "PROFITABILITY", "Net profit after tax over net sales", "NET_PROFIT_AFTER_TAX / NET_SALES * 100", "%", true),
+                d("REVENUE_GROWTH_YOY", "Revenue Growth YoY", "GROWTH", "Net sales against the same quarter one year earlier", "(NET_SALES / NET_SALES same quarter prior year - 1) * 100", "%", true),
+                d("NET_INCOME_GROWTH_YOY", "Net Income Growth YoY", "GROWTH", "Net profit after tax against the same quarter one year earlier", "(NET_PROFIT_AFTER_TAX / NET_PROFIT_AFTER_TAX same quarter prior year - 1) * 100", "%", true),
                 d("CURRENT_RATIO", "Current ratio", "LIQUIDITY", "Current assets over short term liabilities", "CURRENT_ASSETS / SHORT_TERM_LIABILITIES", "x", true),
                 d("CASH_RATIO", "Cash ratio", "LIQUIDITY", "Cash and equivalents over short term liabilities", "CASH_AND_CASH_EQUIVALENTS / SHORT_TERM_LIABILITIES", "x", true),
                 d("LIABILITIES_TO_EQUITY", "Liabilities to equity", "LEVERAGE", "Liabilities over owners equity", "LIABILITIES / OWNERS_EQUITY", "x", false),

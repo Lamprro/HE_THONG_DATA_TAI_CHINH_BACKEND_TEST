@@ -22,10 +22,10 @@ class FinancialMetricCatalogContractTests {
             rows.put(entity.getCode(),entity); return entity;
         });
         var workflow = new FinancialMetricWorkflowService(null,null,null,null,null,null,null,null,repository);
-        assertThat(workflow.seedCatalog()).isEqualTo(16);
-        assertThat(workflow.seedCatalog()).isEqualTo(16);
-        assertThat(rows).hasSize(16);
-        verify(repository,times(15)).save(any(MetricDefinitionEntity.class));
+        assertThat(workflow.seedCatalog()).isEqualTo(18);
+        assertThat(workflow.seedCatalog()).isEqualTo(18);
+        assertThat(rows).hasSize(18);
+        verify(repository,times(17)).save(any(MetricDefinitionEntity.class));
         assertThat(rows.get(stale.getCode())).isSameAs(stale);
         var ratios = new FinancialRatioCalculator().calculate(List.of(point("TOTAL_ASSETS","100"),point("LIABILITIES","60"),point("OWNERS_EQUITY","40")));
         assertThat(ratios).hasSize(3);

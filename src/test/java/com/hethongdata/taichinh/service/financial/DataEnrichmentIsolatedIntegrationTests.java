@@ -143,9 +143,11 @@ class DataEnrichmentIsolatedIntegrationTests {
         statement("INCOME_STATEMENT",Map.of("NET_SALES","200","NET_PROFIT_AFTER_TAX","10","GROSS_PROFIT","30","NET_PROFIT_FROM_OPERATING_ACTIVITIES","25"));
         var service=new HistoricalFinancialMetricService(metrics,new FinancialRatioCalculator(),json,new ChecksumService());
         var req=new HistoricalFinancialMetricService.Request("FPT",LocalDate.of(2016,1,1),LocalDate.of(2016,12,31));
-        assertThat(tx.execute(s->service.calculate(req)).inserted()).isEqualTo(8);
-        assertThat(tx.execute(s->service.calculate(req)).unchanged()).isEqualTo(8);
+        assertThat(tx.execute(s->service.calculate(req)).inserted()).isEqualTo(10);
+        assertThat(tx.execute(s->service.calculate(req)).unchanged()).isEqualTo(10);
         assertThat(db.queryForObject("SELECT count(*) FROM financial_metrics WHERE is_canonical AND quality_status='VALID' AND input_snapshot->'inputs' IS NOT NULL",Integer.class)).isEqualTo(8);
+        // Both growth rates are recorded as unavailable: the comparison quarter was never reported.
+        assertThat(db.queryForObject("SELECT count(*) FROM financial_metrics WHERE is_canonical AND value IS NULL AND value_text IS NOT NULL AND quality_status='WARNING'",Integer.class)).isEqualTo(2);
         assertThat(db.queryForObject("SELECT m.value FROM financial_metrics m JOIN metric_definitions d ON d.id=m.metric_definition_id WHERE d.code='NET_MARGIN'",java.math.BigDecimal.class)).isEqualByComparingTo("5");
     }
     /** Actual public metric repository must not expose a derived value from a superseded statement. */
@@ -188,12 +190,16 @@ class DataEnrichmentIsolatedIntegrationTests {
         assertThat(db.queryForObject("SELECT input_snapshot->>'statementId' FROM financial_metrics WHERE id=?",String.class,metricA)).isEqualTo(statementA.toString());
         var afterInvalid=tx.execute(s->publicFinancial.queryMetrics(COMPANY,false,
             List.of("LIABILITIES_TO_EQUITY"),true,"Q2",date,date,org.springframework.data.domain.PageRequest.of(0,20)));
-        assertThat(afterInvalid.getContent()).as("zero denominator on current revision must not display A as current").isEmpty();
+        assertThat(afterInvalid.getContent()).as("zero denominator on current revision must not display A as current").singleElement()
+            .satisfies(row -> {
+                assertThat(row.get("value")).isNull();
+                assertThat(row.get("valueText").toString()).contains("mẫu số bằng 0");
+            });
         var hiddenLineage=tx.execute(s->publicFinancial.findMetricLineage(metricA,COMPANY));
         assertThat(hiddenLineage).isNullOrEmpty();
         var comparison=tx.execute(s->publicFinancial.findSecurityMetricRows(List.of(SECURITY),List.of("LIABILITIES_TO_EQUITY"),true,date));
         assertThat(comparison).singleElement().satisfies(row -> {
-            assertThat(row.get("metricState")).isEqualTo("MISSING");
+            assertThat(row.get("metricState")).isEqualTo("NOT_COMPUTABLE");
             assertThat(row.get("value")).isNull();
         });
         var forecastRows=tx.execute(s->forecastPoints.findFinancialMetricSourcePoints(COMPANY,SECURITY,date,date,

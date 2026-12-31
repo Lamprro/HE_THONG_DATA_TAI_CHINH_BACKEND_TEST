@@ -121,7 +121,8 @@ public class UserReadSupport {
   }
 
   public static String search(String value) {
-    String text = value == null ? "" : value.trim();
+    // Some Vietnamese keyboards send combining accents; stored names use composed characters.
+    String text = value == null ? "" : java.text.Normalizer.normalize(value.trim(), java.text.Normalizer.Form.NFC);
     if (text.length() > 100) throw new IllegalArgumentException("Search is limited to 100 characters");
     return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
   }

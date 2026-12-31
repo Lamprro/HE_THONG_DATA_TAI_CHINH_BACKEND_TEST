@@ -87,13 +87,19 @@ public interface FinancialMetricJpaRepository extends JpaRepository<FinancialSta
   @Query(value = """
         SELECT m.id FROM financial_metrics m LEFT JOIN data_sources d ON d.id=m.data_source_id
         LEFT JOIN raw_payloads r ON r.id=m.raw_payload_id
-        WHERE m.company_id=:company AND m.metric_definition_id=:definition AND m.as_of_date=:date AND m.quality_status='VALID'
+        WHERE m.company_id=:company AND m.metric_definition_id=:definition AND m.as_of_date=:date
+         AND (m.quality_status='VALID' OR (m.quality_status='WARNING' AND m.calculation_version='historical-actual-ratios-v1'))
          AND (m.calculation_version IS NULL OR m.calculation_version <> 'historical-actual-ratios-v1'
-             OR EXISTS (SELECT 1 FROM financial_statements source_statement
+             OR (EXISTS (SELECT 1 FROM financial_statements source_statement
                  WHERE source_statement.id::text = m.input_snapshot->>'statementId'
                    AND source_statement.company_id = m.company_id
                    AND source_statement.financial_period_id = m.financial_period_id
-                   AND source_statement.is_current AND source_statement.is_canonical))
+                   AND source_statement.is_current AND source_statement.is_canonical)
+             AND (m.input_snapshot->>'priorStatementId' IS NULL
+             OR EXISTS (SELECT 1 FROM financial_statements prior_statement
+                 WHERE prior_statement.id::text = m.input_snapshot->>'priorStatementId'
+                   AND prior_statement.company_id = m.company_id
+                   AND prior_statement.is_current AND prior_statement.is_canonical))))
         ORDER BY d.is_official DESC NULLS LAST,d.priority ASC NULLS LAST,d.id ASC NULLS LAST,
             coalesce(r.fetched_at,m.created_at) DESC,m.created_at DESC,m.id LIMIT 1
         """, nativeQuery = true)
@@ -110,7 +116,7 @@ public interface FinancialMetricJpaRepository extends JpaRepository<FinancialSta
   @Query(value = """
         SELECT s.id,s.company_id,s.security_id,s.financial_period_id,s.data_source_id,s.raw_payload_id,
             s.data_version_id,s.statement_type,s.report_scope,i.id AS item_id,i.item_code,i.value*s.unit_scale AS amount,
-            s.currency,p.start_date,p.end_date,p.period_type,coalesce(s.published_at,r.fetched_at,s.created_at)::text available
+            s.currency,s.period_basis,p.start_date,p.end_date,p.period_type,coalesce(s.published_at,r.fetched_at,s.created_at)::text available
         FROM financial_statements s JOIN financial_periods p ON p.id=s.financial_period_id
         JOIN financial_statement_items i ON i.financial_statement_id=s.id
         JOIN raw_payloads r ON r.id=s.raw_payload_id
@@ -127,9 +133,9 @@ public interface FinancialMetricJpaRepository extends JpaRepository<FinancialSta
   @Modifying
   @Query(value = """
         INSERT INTO financial_metrics(company_id,security_id,financial_period_id,metric_definition_id,as_of_date,
-            value,data_source_id,raw_payload_id,data_version_id,is_derived,is_canonical,calculation_version,
+            value,value_text,data_source_id,raw_payload_id,data_version_id,is_derived,is_canonical,calculation_version,
             quality_status,input_snapshot,calculation_key)
-        VALUES (:companyId,:securityId,:periodId,:definitionId,:asOfDate,:value,:dataSourceId,:rawPayloadId,:dataVersionId,true,false,'historical-actual-ratios-v1','VALID',cast(:inputSnapshotJson AS jsonb),:calculationKey)
+        VALUES (:companyId,:securityId,:periodId,:definitionId,:asOfDate,:value,:valueText,:dataSourceId,:rawPayloadId,:dataVersionId,true,false,'historical-actual-ratios-v1',:qualityStatus,cast(:inputSnapshotJson AS jsonb),:calculationKey)
         ON CONFLICT (calculation_key) WHERE calculation_key IS NOT NULL DO NOTHING
         """, nativeQuery = true)
   int insertHistoricalActualRatio(
@@ -139,9 +145,11 @@ public interface FinancialMetricJpaRepository extends JpaRepository<FinancialSta
       Long definitionId,
       LocalDate asOfDate,
       BigDecimal value,
+      String valueText,
       Long dataSourceId,
       UUID rawPayloadId,
       UUID dataVersionId,
+      String qualityStatus,
       String inputSnapshotJson,
       String calculationKey);
 

@@ -12,6 +12,21 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserFinancialQueryRepository extends JpaRepository<FinancialStatementEntity, UUID> {
 
+    /** Calculated metrics stay public only while every statement they were calculated from is current. */
+    String CURRENT_SOURCES = """
+          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
+              OR (exists(select 1 FROM FinancialStatementEntity sourceStatement
+                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
+                    AND sourceStatement.companyId = m.companyId
+                    AND sourceStatement.financialPeriodId = m.financialPeriodId
+                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical)
+                AND (function('jsonb_extract_path_text', m.inputSnapshot, 'priorStatementId') is null
+              OR exists(select 1 FROM FinancialStatementEntity priorStatement
+                  WHERE cast(priorStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'priorStatementId') as string)
+                    AND priorStatement.companyId = m.companyId
+                    AND priorStatement.isCurrent AND priorStatement.isCanonical))))
+        """;
+
     @Query(value = """
         SELECT f.id as id, f.companyId as companyId, f.statementType as statementType,
             f.reportScope as reportScope, f.periodBasis as periodBasis, f.currency as currency,
@@ -110,12 +125,7 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
         LEFT JOIN DataSourceEntity s on s.id = m.dataSourceId
         WHERE m.companyId = :company
           AND m.isCanonical
-          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
-              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
-                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
-                    AND sourceStatement.companyId = m.companyId
-                    AND sourceStatement.financialPeriodId = m.financialPeriodId
-                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
+        """ + CURRENT_SOURCES + """
           AND m.qualityStatus in ('VALID', 'WARNING')
           AND ((m.dataVersionId is null
                   AND m.isDerived) or exists(select 1
@@ -136,12 +146,7 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
         LEFT JOIN DataSourceEntity s on s.id = m.dataSourceId
         WHERE m.companyId = :company
           AND m.isCanonical
-          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
-              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
-                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
-                    AND sourceStatement.companyId = m.companyId
-                    AND sourceStatement.financialPeriodId = m.financialPeriodId
-                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
+        """ + CURRENT_SOURCES + """
           AND m.qualityStatus in ('VALID', 'WARNING')
           AND ((m.dataVersionId is null
                   AND m.isDerived) or exists(select 1
@@ -307,12 +312,7 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
         WHERE m.id = :id
           AND m.companyId = :company
           AND m.isCanonical
-          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
-              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
-                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
-                    AND sourceStatement.companyId = m.companyId
-                    AND sourceStatement.financialPeriodId = m.financialPeriodId
-                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
+        """ + CURRENT_SOURCES + """
           AND m.qualityStatus in ('VALID', 'WARNING')
           AND ((m.dataVersionId is null
                   AND m.isDerived) or v.status = 'ACTIVATED')
@@ -339,7 +339,8 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
             :derived as derived, metric.calculationVersion as calculationVersion,
             metric.asOfDate as asOfDate, metric.source as sourceCode, metric.quality as qualityStatus,
             coalesce(metric.candidates, 0) as candidateCount,
-        case when metric.candidates > 1 then 'AMBIGUOUS' when metric.candidates is null then 'MISSING' else 'AVAILABLE' end as metricState
+        case when metric.candidates > 1 then 'AMBIGUOUS' when metric.candidates is null then 'MISSING'
+            when metric.value is null and metric.calculationVersion = 'historical-actual-ratios-v1' then 'NOT_COMPUTABLE' else 'AVAILABLE' end as metricState
         FROM SecurityEntity s
         JOIN CompanyEntity c on c.id = s.companyId
         LEFT JOIN MetricDefinitionEntity d on d.code = :metric
@@ -355,12 +356,7 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id
               AND m.isCanonical
-          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
-              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
-                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
-                    AND sourceStatement.companyId = m.companyId
-                    AND sourceStatement.financialPeriodId = m.financialPeriodId
-                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
+        """ + CURRENT_SOURCES + """
               AND m.qualityStatus in ('VALID', 'WARNING')
               AND m.isDerived = :derived
               AND m.asOfDate <= :asOf
@@ -398,12 +394,7 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id
               AND m.isCanonical
-          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
-              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
-                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
-                    AND sourceStatement.companyId = m.companyId
-                    AND sourceStatement.financialPeriodId = m.financialPeriodId
-                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
+        """ + CURRENT_SOURCES + """
               AND m.qualityStatus in ('VALID', 'WARNING')
               AND m.isDerived = :derived
               AND m.asOfDate <= :asOf
@@ -449,7 +440,8 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
             metric.calculationVersion as calculationVersion, metric.asOfDate as asOfDate,
             metric.source as sourceCode, metric.quality as qualityStatus, coalesce(metric.candidates,
             0) as candidateCount,
-        case when metric.candidates > 1 then 'AMBIGUOUS' when metric.candidates is null then 'MISSING' else 'AVAILABLE' end as metricState
+        case when metric.candidates > 1 then 'AMBIGUOUS' when metric.candidates is null then 'MISSING'
+            when metric.value is null and metric.calculationVersion = 'historical-actual-ratios-v1' then 'NOT_COMPUTABLE' else 'AVAILABLE' end as metricState
         FROM SecurityEntity s
         JOIN CompanyEntity c on c.id = s.companyId
         JOIN MetricDefinitionEntity d on d.code in (:codes)
@@ -465,12 +457,7 @@ public interface UserFinancialQueryRepository extends JpaRepository<FinancialSta
               AND (m.securityId is null or m.securityId = s.id)
               AND m.metricDefinitionId = d.id
               AND m.isCanonical
-          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
-              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
-                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
-                    AND sourceStatement.companyId = m.companyId
-                    AND sourceStatement.financialPeriodId = m.financialPeriodId
-                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
+        """ + CURRENT_SOURCES + """
               AND m.qualityStatus in ('VALID', 'WARNING')
               AND m.isDerived = :derived
               AND m.asOfDate <= :asOf

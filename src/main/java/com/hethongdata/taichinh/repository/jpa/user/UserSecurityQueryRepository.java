@@ -120,12 +120,8 @@ public interface UserSecurityQueryRepository extends JpaRepository<SecurityEntit
         FROM FinancialMetricEntity m
         WHERE m.companyId = :company
           AND m.isCanonical
-          AND (m.calculationVersion is null OR m.calculationVersion <> 'historical-actual-ratios-v1'
-              OR exists(select 1 FROM FinancialStatementEntity sourceStatement
-                  WHERE cast(sourceStatement.id as string) = cast(function('jsonb_extract_path_text', m.inputSnapshot, 'statementId') as string)
-                    AND sourceStatement.companyId = m.companyId
-                    AND sourceStatement.financialPeriodId = m.financialPeriodId
-                    AND sourceStatement.isCurrent AND sourceStatement.isCanonical))
+        """ + UserFinancialQueryRepository.CURRENT_SOURCES + """
+          AND (m.value is not null or m.valueText is null or m.calculationVersion <> 'historical-actual-ratios-v1')
           AND m.qualityStatus in ('VALID', 'WARNING')
           AND ((m.dataVersionId is null
                   AND m.isDerived) or exists(select 1

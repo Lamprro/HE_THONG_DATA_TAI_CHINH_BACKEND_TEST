@@ -12,6 +12,15 @@ NET_MARGIN/GROSS_MARGIN/OPERATING_MARGIN từ một báo cáo actual canonical A
 giữ đơn vị VND, lineage, input IDs/values và idempotency. Không trộn báo cáo/source/scope.
 Hiện tính các kỳ Q1–Q4; báo cáo năm vẫn được giữ nhưng không tạo thêm tỷ lệ năm bằng job này.
 
+REVENUE_GROWTH_YOY và NET_INCOME_GROWTH_YOY so một quý với đúng quý đó của năm trước, cùng
+scope và period_basis; basis UNKNOWN chỉ so được trong cùng một nguồn. Giá trị đã nhân unit_scale
+của từng báo cáo. Dòng tăng trưởng lưu quality WARNING vì tính so sánh giữa hai báo cáo chưa được
+chứng nhận, nên không đi vào đầu vào dự báo. Khi một trong hai báo cáo bị thay thế, API ẩn giá trị cũ.
+
+Có ít nhất một đầu vào nhưng mẫu số thiếu, bằng 0 hoặc âm: lưu `value=null`, lý do ở `value_text`
+(API: `valueText`), quality WARNING. So sánh và bộ lọc trả `metricState=NOT_COMPUTABLE`; MISSING
+nghĩa là chưa có dòng chỉ số nào. Dữ liệu cũ cần chạy lại job/recalculate để có các dòng này.
+
 Job chấp nhận symbol (bỏ trống: các mã có báo cáo canonical), startDate (mặc định
 2016-01-01), endDate (mặc định hôm nay Việt Nam). Mỗi security có transaction và lock
 của calculator; lỗi sau một security được audit FAILED, replay idempotent cho phần

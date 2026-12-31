@@ -42,6 +42,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @EnabledIfEnvironmentVariable(named = "DATA_ENRICHMENT_TEST_DB", matches = "1")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {TestJwt.PROPERTY, "server.shutdown=immediate"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class ReadSideHttpIsolatedIntegrationTests {
   private static final String PREFIX = "Z" + UUID.randomUUID().toString().substring(0, 5).toUpperCase(Locale.ROOT);
   private static final long VNDIRECT = 11, CAFEF = 12;
@@ -55,6 +56,7 @@ class ReadSideHttpIsolatedIntegrationTests {
   @LocalServerPort int port;
   @Autowired JdbcTemplate db;
   @Autowired StringRedisTemplate redis;
+  @Autowired com.hethongdata.taichinh.service.admin.AdminCommandEvents events;
   @Autowired ObjectMapper json;
   @Autowired ChecksumService hashes;
   @Autowired IngestionJobJpaRepository jobs;
@@ -684,10 +686,28 @@ class ReadSideHttpIsolatedIntegrationTests {
   }
 
   // ---- authorization ----
-  private static String signed(String role, Instant expires) throws Exception {
-    var claims = new JWTClaimsSet.Builder().issuer("financial-data-api").audience("financial-web").subject("operator")
+  private final Map<String, UUID> profiles = new HashMap<>();
+
+  /** An active database account per role; tokens are only as good as the account behind them. */
+  private UUID account(String name, String role) {
+    return profiles.computeIfAbsent(PREFIX + name, username -> {
+      UUID profile = UUID.randomUUID();
+      db.update("insert into users(id,full_name) values (?,?)", profile, username);
+      db.update("insert into accounts(id,user_id,username,email,password_hash,role_id) values (?,?,?,?,'unused',(select id from roles where code=?))",
+          UUID.randomUUID(), profile, username, username + "@example.test", role);
+      return profile;
+    });
+  }
+
+  private String signed(String role, Instant expires) throws Exception {
+    return signed("fixed" + role, role, expires);
+  }
+
+  private String signed(String name, String role, Instant expires) throws Exception {
+    UUID profile = account(name, role);
+    var claims = new JWTClaimsSet.Builder().issuer("financial-data-api").audience("financial-web").subject(PREFIX + name)
         .jwtID(UUID.randomUUID().toString()).issueTime(Date.from(expires.minusSeconds(3600))).notBeforeTime(Date.from(expires.minusSeconds(3600)))
-        .expirationTime(Date.from(expires)).claim("session_version", "3").claim("userId", UUID.randomUUID().toString())
+        .expirationTime(Date.from(expires)).claim("session_version", "3").claim("userId", profile.toString())
         .claim("roles", List.of("ROLE_" + role)).build();
     var token = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
     token.sign(new MACSigner(TestJwt.PROPERTY.substring(TestJwt.PROPERTY.indexOf('=') + 1).getBytes(StandardCharsets.UTF_8)));
@@ -747,6 +767,129 @@ class ReadSideHttpIsolatedIntegrationTests {
     assertThat(databaseState()).isEqualTo(before);
   }
 
+  @Test void tokensFollowTheCurrentRoleAndStatusOfTheAccount() throws Exception {
+    String token = signed("switched", "ADMIN", Instant.now().plusSeconds(3600)), name = PREFIX + "switched";
+    String records = "/api/admin/console/commands", command = "{\"action\":\"RUN_JOB\",\"input\":{\"jobId\":\"" + UUID.randomUUID() + "\"},\"reason\":\"fixture\"}";
+    assertThat(send("GET", records, token, null, null).statusCode()).isEqualTo(200);
+    long commands = db.queryForObject("select count(*) from admin_commands", Long.class);
+
+    db.update("update accounts set role_id=(select id from roles where code='USER') where username=?", name);
+    assertThat(send("GET", records, token, null, null).statusCode()).isEqualTo(403);
+    assertThat(send("POST", records, token, null, command).statusCode()).isEqualTo(403);
+    assertThat(send("GET", "/api/admin/console/commands/events", token, null, null).statusCode()).isEqualTo(403);
+    assertThat(parse(send("GET", "/api/auth/me", token, null, null)).path("authorities").get(0).asText()).isEqualTo("ROLE_USER");
+    assertThat(send("GET", "/api/v1/watchlist", token, null, null).statusCode()).isEqualTo(200);
+
+    db.update("update accounts set role_id=(select id from roles where code='ADMIN') where username=?", name);
+    assertThat(send("GET", records, token, null, null).statusCode()).isEqualTo(200);
+    for (String status : List.of("LOCKED", "INACTIVE", "PENDING")) {
+      db.update("update accounts set status=? where username=?", status, name);
+      for (String path : List.of(records, "/api/auth/me", "/api/v1/watchlist", "/api/admin/console/commands/events"))
+        assertThat(send("GET", path, token, null, null).statusCode()).as(status + " " + path).isEqualTo(401);
+      assertThat(send("POST", records, token, null, command).statusCode()).isEqualTo(401);
+    }
+    assertThat(db.queryForObject("select count(*) from admin_commands", Long.class)).isEqualTo(commands);
+
+    // The name may be taken by someone else later; the old token must not follow it.
+    db.update("update accounts set status='ACTIVE', username=? where username=?", name + "2", name);
+    assertThat(send("GET", "/api/auth/me", token, null, null).statusCode()).isEqualTo(401);
+    db.update("delete from accounts where username=?", name + "2");
+    assertThat(send("GET", "/api/auth/me", token, null, null).statusCode()).isEqualTo(401);
+  }
+
+  @Test void closedEventStreamsAreNotLoggedAsServerErrors(org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+    var request = "GET /api/admin/console/commands/events HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\nAuthorization: Bearer "
+        + signed("ADMIN", Instant.now().plusSeconds(600)) + "\r\n\r\n";
+    for (int i = 0; i < 5; i++) {
+      try (var socket = new java.net.Socket("127.0.0.1", port)) {
+        socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+        assertThat(new String(socket.getInputStream().readNBytes(12), StandardCharsets.US_ASCII)).isEqualTo("HTTP/1.1 200");
+        socket.setSoLinger(true, 0);
+      }
+    }
+    for (int i = 0; i < 30; i++) {
+      events.changed(UUID.randomUUID());
+      Thread.sleep(100);
+    }
+    assertThat(output.getAll()).doesNotContain("Unhandled internal server exception", "Failure in @ExceptionHandler");
+  }
+
+  // ---- admin gap report ----
+  @Test void gapsBelongToOneListingAndUnknownTypesAreRefused() throws Exception {
+    var hose = listing("GAP");
+    var hnx = listing("GAP", "HNX", PREFIX + " namesake", null);
+    String admin = signed("ADMIN", Instant.now().plusSeconds(3600));
+    var version = activated("MARKET_PRICE");
+    UUID vnindex = db.queryForObject("select id from market_indices where code='VNINDEX'", UUID.class);
+    for (String day : List.of("1995-06-12", "1995-06-13")) {
+      db.update("insert into index_prices(market_index_id,data_source_id,data_version_id,price_timestamp,interval_code,close_value,is_canonical) values (?,?,?,?::timestamptz,'1d',1,true)",
+          vnindex, VNDIRECT, version, day + "T08:00:00Z");
+      db.update("insert into market_prices(security_id,data_source_id,data_version_id,price_timestamp,interval_code,close_price,is_canonical) values (?,?,?,?::timestamptz,'1d',10,true)",
+          hose.id(), VNDIRECT, version, day + "T08:00:00Z");
+    }
+    try {
+      String path = "/api/admin/financial-data/gaps?from=1995-06-12&to=1995-06-13&symbol=" + hose.symbol();
+      assertThat(send("GET", path + "&type=PRICE", admin, null, null).statusCode()).isEqualTo(409);
+      var complete = parse(send("GET", path + "&type=PRICE&exchange=HOSE", admin, null, null));
+      assertThat(complete.path("exchange").asText()).isEqualTo("HOSE");
+      assertThat(complete.path("missingCount").asInt()).isZero();
+      var missing = parse(send("GET", path + "&exchange=hnx", admin, null, null));
+      assertThat(missing.path("exchange").asText()).isEqualTo("HNX");
+      assertThat(values(missing.path("gaps"), "date")).containsExactly("1995-06-12", "1995-06-13");
+      assertThat(values(missing.path("gaps"), "exchange")).containsOnly("HNX");
+      assertThat(send("GET", path + "&exchange=UPCOM", admin, null, null).statusCode()).isEqualTo(404);
+      for (String type : List.of("INVENTED", "PRICES", "STATEMENTS", "STATEMENT:INVENTED")) {
+        var refused = send("GET", path + "&exchange=HOSE&type=" + type, admin, null, null);
+        assertThat(refused.statusCode()).as(type).isEqualTo(400);
+        assertThat(parse(refused).path("message").asText()).contains(type.contains(":") ? "BALANCE_SHEET" : "METRIC, PRICE, STATEMENT");
+      }
+      for (String type : List.of("METRIC", "STATEMENT", "STATEMENT:BALANCE_SHEET", "statement"))
+        assertThat(send("GET", path + "&exchange=HOSE&type=" + type, admin, null, null).statusCode()).as(type).isEqualTo(200);
+      var single = listing("GAPONE", "HNX", PREFIX + " single", null);
+      var quarters = parse(send("GET", "/api/admin/financial-data/gaps?type=STATEMENT&from=2026-01-01&to=2026-06-30&symbol=" + single.symbol(), admin, null, null));
+      assertThat(quarters.path("exchange").asText()).isEqualTo("HNX");
+      assertThat(quarters.path("gaps")).isNotEmpty();
+      assertThat(values(quarters.path("gaps"), "exchange")).containsOnly("HNX");
+    } finally {
+      db.update("delete from index_prices where data_version_id=?", version);
+    }
+  }
+
+  @Test void coverageRowsAreSeparatePerListing() throws Exception {
+    var hose = listing("COV");
+    var hnx = listing("COV", "HNX", PREFIX + " namesake", null);
+    var version = activated("MARKET_PRICE");
+    db.update("insert into market_prices(security_id,data_source_id,data_version_id,price_timestamp,interval_code,close_price,is_canonical) values (?,?,?,'2026-06-12T08:00:00Z','1d',10,true)",
+        hose.id(), VNDIRECT, version);
+    report(hose, "balance_sheet", "2026-Q2", Map.of("LIABILITIES", "60"));
+    report(hnx, "balance_sheet", "2026-Q1", Map.of("LIABILITIES", "60"));
+    report(hnx, "balance_sheet", "2026-Q2", Map.of("LIABILITIES", "60"));
+    String admin = signed("ADMIN", Instant.now().plusSeconds(3600));
+    var prices = parse(send("GET", "/api/admin/financial-data/quality/coverage", admin, null, null)).path("securities");
+    assertThat(counts(prices, hose.symbol(), "daily_prices")).containsExactly("HNX=0", "HOSE=1");
+    var statements = parse(send("GET", "/api/admin/financial-data/coverage", admin, null, null));
+    assertThat(counts(statements, hose.symbol(), "canonical_statements")).containsExactly("HNX=2", "HOSE=1");
+  }
+
+  private static List<String> counts(JsonNode rows, String symbol, String field) {
+    return StreamSupport.stream(rows.spliterator(), false).filter(row -> symbol.equals(row.path("symbol").asText()))
+        .map(row -> row.path("exchange").asText() + "=" + row.path(field).asText()).toList();
+  }
+
+  @Test void ratiosAreCalculatedForTheChosenListing() throws Exception {
+    var hose = listing("DUP");
+    var hnx = listing("DUP", "HNX", PREFIX + " namesake", null);
+    report(hnx, "balance_sheet", "2026-Q2", Map.of("LIABILITIES", "60", "OWNERS_EQUITY", "40"));
+    String admin = signed("ADMIN", Instant.now().plusSeconds(3600)), path = "/api/admin/financial-data/metrics/recalculate";
+    String body = "{\"symbol\":\"" + hnx.symbol() + "\",\"startDate\":\"2026-01-01\",\"endDate\":\"2026-09-30\"";
+    assertThat(send("POST", path, admin, null, body + "}").statusCode()).isEqualTo(409);
+    var result = send("POST", path, admin, null, body + ",\"exchange\":\"HNX\"}");
+    assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+    assertThat(parse(result).path("sourceStatements").asInt()).isEqualTo(1);
+    number(only(get("/api/v1/securities/" + hnx.symbol() + "/metrics?exchange=HNX&codes=LIABILITIES_TO_EQUITY").path("items")).path("value"), "1.5");
+    assertThat(get("/api/v1/securities/" + hose.symbol() + "/metrics?exchange=HOSE").path("items")).isEmpty();
+  }
+
   @Test void commandEventStreamOpensOnlyForAdmins() throws Exception {
     var uri = URI.create("http://127.0.0.1:" + port + "/api/admin/console/commands/events");
     for (var credential : Map.of("wrong", 401, signed("USER", Instant.now().plusSeconds(600)), 403).entrySet()) {
@@ -767,6 +910,48 @@ class ReadSideHttpIsolatedIntegrationTests {
   private static Set<String> keys(JsonNode response) {
     return StreamSupport.stream(response.path("items").spliterator(), false)
         .map(item -> item.path("exchange").asText() + ":" + item.path("symbol").asText()).collect(Collectors.toCollection(TreeSet::new));
+  }
+
+  @Test void concurrentGuestChangesKeepEveryItem() throws Exception {
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(16)) {
+      for (int round = 0; round < 5; round++) {
+        String guest = UUID.randomUUID().toString();
+        try {
+          assertThat(send("POST", "/api/v1/watchlist/import", null, guest,
+              "{\"items\":[{\"symbol\":\"OLD0\",\"exchange\":\"HOSE\"},{\"symbol\":\"OLD1\",\"exchange\":\"HOSE\"},{\"symbol\":\"KEEP\",\"exchange\":\"HNX\"}]}").statusCode()).isEqualTo(200);
+          var calls = new ArrayList<java.util.concurrent.Callable<Integer>>();
+          for (int i = 0; i < 14; i++) {
+            String item = "{\"symbol\":\"C" + i + "\",\"exchange\":\"HOSE\"}";
+            calls.add(() -> send("POST", "/api/v1/watchlist/items", null, guest, item).statusCode());
+          }
+          for (int i = 0; i < 2; i++) {
+            String symbol = "OLD" + i;
+            calls.add(() -> send("DELETE", "/api/v1/watchlist/items?exchange=HOSE&symbol=" + symbol, null, guest, null).statusCode());
+          }
+          for (var call : pool.invokeAll(calls)) assertThat(call.get()).isEqualTo(200);
+          var expected = IntStream.range(0, 14).mapToObj(i -> "HOSE:C" + i).collect(Collectors.toCollection(TreeSet::new));
+          expected.add("HNX:KEEP");
+          assertThat(keys(parse(send("GET", "/api/v1/watchlist", null, guest, null)))).isEqualTo(expected);
+          assertThat(redis.getExpire(GUEST + guest)).isBetween(7 * 86_400L - 60, 7 * 86_400L);
+        } finally {
+          redis.delete(GUEST + guest);
+        }
+      }
+      // Only one of ten competing additions fits next to 99 stored symbols.
+      String full = UUID.randomUUID().toString();
+      try {
+        String items = IntStream.range(0, 99).mapToObj(i -> "{\"symbol\":\"F" + i + "\",\"exchange\":\"HOSE\"}").collect(Collectors.joining(","));
+        assertThat(send("POST", "/api/v1/watchlist/import", null, full, "{\"items\":[" + items + "]}").statusCode()).isEqualTo(200);
+        var calls = IntStream.range(0, 10).mapToObj(i -> (java.util.concurrent.Callable<Integer>) () -> send("POST", "/api/v1/watchlist/items", null, full,
+            "{\"symbol\":\"N" + i + "\",\"exchange\":\"HOSE\"}").statusCode()).toList();
+        var statuses = new ArrayList<Integer>();
+        for (var call : pool.invokeAll(calls)) statuses.add(call.get());
+        assertThat(statuses).containsOnly(200, 422).containsOnlyOnce(200);
+        assertThat(keys(parse(send("GET", "/api/v1/watchlist", null, full, null)))).hasSize(100);
+      } finally {
+        redis.delete(GUEST + full);
+      }
+    }
   }
 
   @Test void mergeOverCapacityIsAllOrNothingAndRetryKeepsTheExactUnion() {

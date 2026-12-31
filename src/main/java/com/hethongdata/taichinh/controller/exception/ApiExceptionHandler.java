@@ -6,15 +6,20 @@ import com.hethongdata.taichinh.dto.ApiErrorResponse;
 import com.hethongdata.taichinh.service.ingestion.IngestionExecutionException;
 import com.hethongdata.taichinh.service.user.UserReadSupport.InvalidPaginationException;
 
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
+import java.io.IOException;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.time.Instant;
@@ -115,6 +120,18 @@ public class ApiExceptionHandler {
                 null,
                 exception.upstreamStatus(),
                 exception.getMessage());
+    }
+
+    /** A write to a closed connection, typically an event stream, leaves no one to answer. Other I/O errors stay errors. */
+    @ExceptionHandler(IOException.class)
+    ResponseEntity<ApiErrorResponse> ioFailure(IOException exception, HttpServletResponse response) {
+        boolean startedStream = response.isCommitted() && response.getContentType() != null
+                && response.getContentType().startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
+        if (startedStream || exception instanceof AsyncRequestNotUsableException || exception instanceof ClientAbortException) {
+            LOGGER.debug("Client disconnected: {}", exception.getMessage());
+            return null;
+        }
+        return unhandledFailure(exception);
     }
 
     @ExceptionHandler(Exception.class)

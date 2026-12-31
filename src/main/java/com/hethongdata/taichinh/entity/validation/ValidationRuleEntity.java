@@ -63,6 +63,14 @@ public class ValidationRuleEntity {
     @Column(name = "executor_key")
     private String executorKey;
 
+    /** Same shape as the rule snapshots of LLM results; the rule version is config.version. */
+    public JsonNode snapshot() {
+        var snapshot = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+                .put("id", id).put("code", code).put("executor", executorKey).put("severity", severity);
+        snapshot.set("config", ruleConfig == null ? null : ruleConfig.deepCopy());
+        return snapshot;
+    }
+
     public static ValidationRuleEntity create(
             String code,
             String name,

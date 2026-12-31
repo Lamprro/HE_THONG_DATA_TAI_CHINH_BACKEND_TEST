@@ -15,6 +15,7 @@ import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.ingestion.RawPayloadEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
+import com.hethongdata.taichinh.service.ingestion.IngestionExecutionException;
 import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
@@ -107,6 +108,7 @@ public class NewsWorkflowService {
         UUID firstRawId = null;
         UUID latestRunId = null;
         int rejected = 0;
+        IngestionExecutionException technicalFailure = null;
         int retryPending = 0;
         Map<String, NewsWorkflowPersistenceService.FetchedNewsData> fetchedByUrl = new LinkedHashMap<>();
         for (DataVersionEntity version : candidates) {
@@ -162,11 +164,13 @@ public class NewsWorkflowService {
                 // the Python endpoint or publisher recovers.
                 retryPending++;
             } catch (RuntimeException exception) {
-                ingestionRuns.markFailed(run, ExternalErrorCategory.PROTOCOL.name(), null, "NEWS_DATA_FETCH failed");
+                IngestionExecutionException failure = ingestionRuns.markBuildFailed(run, NEWS_DATA_FETCH, version.getId(), exception);
+                if (failure != null) technicalFailure = failure;
                 lifecycle.rejectBuildFailure(version.getId(), NEWS_DATA_FETCH, exception);
                 rejected++;
             }
         }
+        if (technicalFailure != null) throw technicalFailure;
         return new IngestionExecutionResponse(latestRunId, firstRawId,
                 rejected > 0 ? "COMPLETED_WITH_REJECTIONS"
                         : retryPending > 0 ? "RETRY_PENDING" : "SUCCESS",
@@ -180,6 +184,7 @@ public class NewsWorkflowService {
 
         UUID latestRunId = null;
         int rejected = 0;
+        IngestionExecutionException technicalFailure = null;
         for (DataVersionEntity version : candidates) {
             IngestionRunEntity run = ingestionRuns.startInternalBatch(job.getDataSource(), job, triggerType, NEWS_ARTICLE_BUILD);
             latestRunId = run.getId();
@@ -192,11 +197,13 @@ public class NewsWorkflowService {
                 if (writes.persistBuiltArticles(version.getId(), run, payloads, this::articleDraft).rejected())
                     rejected++;
             } catch (RuntimeException exception) {
-                ingestionRuns.markFailed(run, ExternalErrorCategory.PROTOCOL.name(), null, "NEWS_ARTICLE_BUILD failed");
+                IngestionExecutionException failure = ingestionRuns.markBuildFailed(run, NEWS_ARTICLE_BUILD, version.getId(), exception);
+                if (failure != null) technicalFailure = failure;
                 lifecycle.rejectBuildFailure(version.getId(), NEWS_ARTICLE_BUILD, exception);
                 rejected++;
             }
         }
+        if (technicalFailure != null) throw technicalFailure;
         return new IngestionExecutionResponse(latestRunId, null,
                 rejected == 0 ? "SUCCESS" : "COMPLETED_WITH_REJECTIONS",
                 200, "application/json", null, false);

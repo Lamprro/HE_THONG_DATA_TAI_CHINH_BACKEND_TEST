@@ -7,7 +7,9 @@ public enum ExternalErrorCategory {
     UPSTREAM_SERVER,
     TIMEOUT,
     TRANSPORT,
-    PROTOCOL;
+    PROTOCOL,
+    /** This system failed, not the data source. */
+    INTERNAL_ERROR;
 
     /** Classifies an unsuccessful response of the Python gateway, which reports an upstream timeout as 504. */
     public static ExternalErrorCategory fromHttpStatus(int status) {

@@ -73,9 +73,9 @@ public class MacroWorkflowService {
                     fetched.checksumSha256(),
                     counts.get("inserted") + counts.get("updated") == 0);
         } catch (RuntimeException e) {
-            runs.markFailed(run, "PROTOCOL", null, "Macro build failed: " + e.getMessage());
+            var failure = runs.markBuildFailed(run, "MACRO_BUILD", checked.dataVersionId(), e);
             lifecycle.rejectBuildFailure(checked.dataVersionId(), "MACRO_BUILD", e);
-            throw e;
+            throw failure == null ? e : failure;
         }
     }
 }

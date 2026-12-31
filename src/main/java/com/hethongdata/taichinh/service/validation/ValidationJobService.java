@@ -96,10 +96,8 @@ public class ValidationJobService {
             if (!applies(rule, raw) || priorRuleCodes.contains(rule.getCode())) continue;
             ValidationRuleExecutionService.Outcome outcome = executeRule(rule, raw);
             results.save(
-                    ValidationResultEntity.create(
-                            rule.getId(),
-                            rule.getCode(),
-                            rule.getSeverity(),
+                    ValidationResultEntity.forRule(
+                            rule,
                             raw.getIngestionRun().getId(),
                             raw.getId(),
                             outcome.status(),

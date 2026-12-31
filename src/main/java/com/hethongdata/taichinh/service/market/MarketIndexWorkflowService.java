@@ -1,10 +1,10 @@
 package com.hethongdata.taichinh.service.market;
 
-import com.hethongdata.taichinh.application.port.error.ExternalErrorCategory;
 import com.hethongdata.taichinh.dto.ingestion.IngestionDtos.IngestionExecutionResponse;
 import com.hethongdata.taichinh.entity.ingestion.IngestionJobEntity;
 import com.hethongdata.taichinh.entity.ingestion.IngestionRunEntity;
 import com.hethongdata.taichinh.entity.validation.DataVersionEntity;
+import com.hethongdata.taichinh.service.ingestion.IngestionExecutionException;
 import com.hethongdata.taichinh.service.ingestion.IngestionRunPersistenceService;
 import com.hethongdata.taichinh.repository.jpa.ingestion.RawPayloadJpaRepository;
 import com.hethongdata.taichinh.repository.jpa.validation.DataVersionJpaRepository;
@@ -70,6 +70,7 @@ public class MarketIndexWorkflowService {
         }
         UUID lastRunId = null;
         int rejected = 0;
+        IngestionExecutionException technicalFailure = null;
         for (DataVersionEntity version : candidates) {
             IngestionRunEntity run = runs.startInternalBatch(job.getDataSource(), job, triggerType, workflow);
             lastRunId = run.getId();
@@ -77,12 +78,13 @@ public class MarketIndexWorkflowService {
                 if (PRICE_BUILD.equals(workflow)) writes.buildPrices(version.getId(), run);
                 else writes.buildMemberships(version.getId(), run);
             } catch (RuntimeException exception) {
-                runs.markFailed(run, ExternalErrorCategory.PROTOCOL.name(), null,
-                        workflow + " failed for version " + version.getId());
+                IngestionExecutionException failure = runs.markBuildFailed(run, workflow, version.getId(), exception);
+                if (failure != null) technicalFailure = failure;
                 lifecycle.rejectBuildFailure(version.getId(), workflow, exception);
                 rejected++;
             }
         }
+        if (technicalFailure != null) throw technicalFailure;
         return response(lastRunId, rejected);
     }
 

@@ -105,7 +105,8 @@ class MarketBackfillIsolatedJpaIntegrationTests {
             if (batch == 0) {
                 // Fail the last row after earlier rows have reached the DB: all must roll back.
                 db.execute("ALTER TABLE market_prices ADD CONSTRAINT fixture_reject_last CHECK (price_timestamp < TIMESTAMPTZ '2016-04-09 00:00:00+07')");
-                assertThat(workflow.execute(job,"MANUAL").status()).isEqualTo("COMPLETED_WITH_REJECTIONS");
+                org.assertj.core.api.Assertions.assertThatThrownBy(()->workflow.execute(job,"MANUAL"))
+                        .isInstanceOf(com.hethongdata.taichinh.service.ingestion.IngestionExecutionException.class).hasMessageContaining("fixture_reject_last");
                 assertThat(db.queryForObject("SELECT count(*) FROM market_prices", Integer.class)).isZero();
                 assertThat(db.queryForObject("SELECT count(*) FROM data_versions WHERE status='ACTIVATED'", Integer.class)).isZero();
                 db.execute("ALTER TABLE market_prices DROP CONSTRAINT fixture_reject_last");

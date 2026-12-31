@@ -245,6 +245,7 @@ public class AdminCommandService {
       if(command==null) return;
       UUID id=command.getId();
       inFlight.add(id);
+      org.slf4j.MDC.put("traceId",id.toString());
       events.changed(id);
       try {
         JsonNode input=json.readTree(command.getRequestJson());
@@ -263,8 +264,11 @@ public class AdminCommandService {
         repository.recordSuccess(id, owner, json.writeValueAsString(result));
         events.changed(id);
       } catch(Exception e) {
-        String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
-        var result=json.createObjectNode().put("exceptionType",e.getClass().getSimpleName());
+        boolean known=e instanceof IngestionExecutionException
+            || e instanceof com.hethongdata.taichinh.application.port.error.ExternalFetchException || !BuildFailure.technical(e);
+        String message=known && e.getMessage()!=null?e.getMessage():BuildFailure.describe(e)+" (trace "+id+")";
+        LOG.error("Admin command {} ({}) failed",id,command.getAction(),e);
+        var result=json.createObjectNode().put("exceptionType",e.getClass().getSimpleName()).put("traceId",id.toString());
         if(e instanceof IngestionExecutionException execution) {
           result.put("runId",execution.runId().toString());
           result.put("category",execution.category().name());
@@ -274,7 +278,7 @@ public class AdminCommandService {
             AdminJson.safe(json.getNodeFactory().textNode(message.substring(0,Math.min(2000,message.length())))).asText(),
             result.toString());
         events.changed(id);
-      } finally { inFlight.remove(id); }
+      } finally { inFlight.remove(id); org.slf4j.MDC.remove("traceId"); }
     } catch(Exception failure) {
       // No credential/input is logged. A lost result stops its lease and becomes UNKNOWN.
       LOG.warn("Admin command claim/result unavailable: {}",failure.getClass().getSimpleName());

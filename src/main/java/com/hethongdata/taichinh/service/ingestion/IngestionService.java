@@ -157,7 +157,7 @@ public class IngestionService {
         try {
             ExternalFetchResponse response = externalFinancialDataPort.fetch(request);
             if (!response.isSuccessful()) {
-                ExternalErrorCategory category = classifyStatus(response.httpStatus());
+                ExternalErrorCategory category = ExternalErrorCategory.fromHttpStatus(response.httpStatus());
                 ParsedBody errorBody = parseDiagnosticBody(response);
                 String message = "Upstream returned HTTP " + response.httpStatus();
                 LOGGER.warn(
@@ -358,16 +358,6 @@ public class IngestionService {
         } catch (JsonProcessingException exception) {
             return new ParsedBody(null, response.rawBody());
         }
-    }
-
-    private ExternalErrorCategory classifyStatus(int status) {
-        if (status == 429) {
-            return ExternalErrorCategory.RATE_LIMIT;
-        }
-        if (status >= 400 && status < 500) {
-            return ExternalErrorCategory.UPSTREAM_CLIENT;
-        }
-        return ExternalErrorCategory.UPSTREAM_SERVER;
     }
 
     private record ParsedBody(JsonNode json, String text) {}

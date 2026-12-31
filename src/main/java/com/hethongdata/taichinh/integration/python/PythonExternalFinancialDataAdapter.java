@@ -322,6 +322,7 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
                 addIfPresent(builder, "report_type", options.get("report_type"));
                 addIfPresent(builder, "year", options.get("year"));
             }
+            case RATIO -> addIfPresent(builder, "period", options.get("period"));
             case FINANCIAL_DISCLOSURES -> {
                 addIfPresent(builder, "year", options.get("year"));
                 addIfPresent(builder, "page", options.get("page"));
@@ -395,29 +396,5 @@ public class PythonExternalFinancialDataAdapter implements ExternalFinancialData
         return category == ExternalErrorCategory.TIMEOUT
                 ? "The financial data service timed out. Please try again later."
                 : "The financial data service is unavailable. Please try again later.";
-    }
-
-    private ExternalErrorCategory classifyUpstreamStatus(int status) {
-        if (status == 429) {
-            return ExternalErrorCategory.RATE_LIMIT;
-        }
-        if (status >= 500) {
-            return ExternalErrorCategory.UPSTREAM_SERVER;
-        }
-        return ExternalErrorCategory.UPSTREAM_CLIENT;
-    }
-
-    private String friendlyUpstreamMessage(ExternalFetchRequest request, int status) {
-        if (status == 404 && request.symbol() != null && !request.symbol().isBlank()) {
-            return "Symbol not found: "
-                    + request.symbol().toUpperCase(Locale.ROOT)
-                    + " on provider "
-                    + request.provider()
-                    + ". Please check the security symbol.";
-        }
-        if (status == 429) {
-            return "The data provider rate limit was reached. Please try again later.";
-        }
-        return "The financial data service is temporarily unavailable. Please try again later.";
     }
 }

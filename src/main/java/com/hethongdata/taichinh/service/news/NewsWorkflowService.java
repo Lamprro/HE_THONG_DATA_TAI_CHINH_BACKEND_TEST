@@ -221,7 +221,7 @@ public class NewsWorkflowService {
                                 Map.of("url", requestedUrl)));
         if (!response.isSuccessful()) {
             throw new ExternalFetchException(
-                    ExternalErrorCategory.UPSTREAM_SERVER,
+                    ExternalErrorCategory.fromHttpStatus(response.httpStatus()),
                     response.httpStatus(),
                     "Python URL fetch endpoint returned HTTP " + response.httpStatus());
         }

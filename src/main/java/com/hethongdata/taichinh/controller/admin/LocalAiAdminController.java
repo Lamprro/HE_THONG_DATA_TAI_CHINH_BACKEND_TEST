@@ -1,5 +1,6 @@
 package com.hethongdata.taichinh.controller.admin;
 
+import com.hethongdata.taichinh.service.admin.AdminChangeLog;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Visibility;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Schedule;
 import com.hethongdata.taichinh.dto.admin.AdminConsoleDtos.Operation;
@@ -23,13 +24,20 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/admin/local-ai")
 public class LocalAiAdminController {
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+    private static final java.util.regex.Pattern SENSITIVE = java.util.regex.Pattern.compile(
+            "(?i)[a-z][a-z0-9+.-]*://\\S+|\\bbearer\\s+\\S+|\\b[\\w-]*(?:token|password|secret|api[_-]?key|authorization)[\"']?\\s*[=:]\\s*(?:bearer\\s+)?\\S+"
+                    + "|\\b[a-z]:[\\\\/]\\S+|(?<![\\w.])/(?:[\\w.-]+/)+\\S*|\\b(?=[\\w.+/=-]*\\d)[\\w.+/=-]{32,}");
     private final RestClient client;
     private final String token;
     private final LocalAiPublicationService publications;
+    private final AdminChangeLog changes;
 
     public LocalAiAdminController(RestClient.Builder builder,
             @Value("${LOCAL_AI_SERVICE_URL:http://local-ai-service:8765}") String url,
-            @Value("${LOCAL_AI_SERVICE_TOKEN:}") String token, LocalAiPublicationService publications) {
+            @Value("${LOCAL_AI_SERVICE_TOKEN:}") String token, LocalAiPublicationService publications,
+            AdminChangeLog changes) {
+        this.changes = changes;
         this.publications = publications;
         this.token = token;
         var factory = new SimpleClientHttpRequestFactory();
@@ -111,14 +119,18 @@ public class LocalAiAdminController {
     public Visibility setVisibility(@PathVariable String version, @PathVariable String ticker,
                                    @Valid @RequestBody Visibility request, Principal principal, @RequestParam(required = false) String exchange) {
         var security = publications.security(ticker, exchange);
+        boolean before = publications.visible(security, version);
         if (!request.visible()) {
             publications.hide(security, version, principal.getName());
-        } else if (!publications.visible(security, version) && !publications.restore(security, version, principal.getName())) {
+        } else if (!before && !publications.restore(security, version, principal.getName())) {
             if (exchange != null)
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No saved forecast for this symbol and exchange");
             publications.show(security, version, ticker, marketPrediction(version, ticker), principal.getName());
         }
-        return new Visibility(publications.visible(security, version));
+        boolean after = publications.visible(security, version);
+        changes.record("LOCAL_AI_VISIBILITY", "local-ai:" + version + ":" + ticker, "Local AI publication changed",
+                Map.of("visible", before), Map.of("visible", after));
+        return new Visibility(after);
     }
 
     @GetMapping("/jobs")
@@ -140,7 +152,9 @@ public class LocalAiAdminController {
 
     @PutMapping("/auto")
     public JsonNode schedule(@Valid @RequestBody Schedule schedule) {
-        return call(HttpMethod.PUT, "/api/auto", Map.of("enabled", schedule.enabled(), "mode", schedule.mode() == null ? "canonical" : schedule.mode(), "interval_minutes", 5));
+        var saved = call(HttpMethod.PUT, "/api/auto", Map.of("enabled", schedule.enabled(), "mode", schedule.mode() == null ? "canonical" : schedule.mode(), "interval_minutes", 5));
+        changes.record("LOCAL_AI_SCHEDULE", "local-ai:auto", "Local AI schedule changed", null, schedule);
+        return saved;
     }
 
     @GetMapping("/models")
@@ -174,14 +188,33 @@ public class LocalAiAdminController {
             return request.retrieve().body(JsonNode.class);
         } catch (RestClientResponseException error) {
             if (error.getStatusCode().value() == 409)
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "The task state has changed");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, refusal("The task state has changed", error));
             if (error.getStatusCode().value() == 404)
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Local AI record not found");
             if (error.getStatusCode().value() == 400 || error.getStatusCode().value() == 422)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Local AI request");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, refusal("Invalid Local AI request", error));
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Local AI returned HTTP " + error.getStatusCode().value());
         } catch (RestClientException error) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not connect to Local AI");
         }
+    }
+
+    /** Adds the trainer's own refusal reason, without addresses, paths, credentials or rejected input values. */
+    private String refusal(String summary, RestClientResponseException error) {
+        JsonNode detail;
+        try {
+            var body = JSON.readTree(error.getResponseBodyAsByteArray());
+            detail = body == null ? null : body.path("detail");
+        } catch (java.io.IOException unreadable) {
+            return summary;
+        }
+        if (detail == null) return summary;
+        String reason = detail.isArray()
+                ? detail.path(0).path("loc").path(detail.path(0).path("loc").size() - 1).asText("") + " " + detail.path(0).path("msg").asText("")
+                : detail.isTextual() ? detail.asText() : "";
+        reason = SENSITIVE.matcher(reason.replace(token, "[hidden]")).replaceAll("[hidden]")
+                .replaceAll("[\\p{Cntrl}\\s]+", " ").strip();
+        if (reason.isEmpty()) return summary;
+        return summary + ": " + (reason.length() > 200 ? reason.substring(0, 200) + "…" : reason);
     }
 }

@@ -7,5 +7,12 @@ public enum ExternalErrorCategory {
     UPSTREAM_SERVER,
     TIMEOUT,
     TRANSPORT,
-    PROTOCOL
+    PROTOCOL;
+
+    /** Classifies an unsuccessful response of the Python gateway, which reports an upstream timeout as 504. */
+    public static ExternalErrorCategory fromHttpStatus(int status) {
+        if (status == 429) return RATE_LIMIT;
+        if (status == 504) return TIMEOUT;
+        return status >= 400 && status < 500 ? UPSTREAM_CLIENT : UPSTREAM_SERVER;
+    }
 }

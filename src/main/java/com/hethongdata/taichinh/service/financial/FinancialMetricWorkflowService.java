@@ -82,21 +82,23 @@ public class FinancialMetricWorkflowService {
                 LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).toString()));
         if (start.isAfter(end) || end.isAfter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))))
             throw new IllegalArgumentException("Choose a valid actual-data date range");
-        var symbols = symbol.isEmpty()
-                ? metricRepo.findDistinctSymbolsWithStatements()
-                : java.util.List.of(symbol);
+        var listings = symbol.isEmpty()
+                ? metricRepo.findListingsWithStatements()
+                : java.util.List.<java.util.Map<String, Object>>of(java.util.Map.of(
+                        "symbol", symbol, "exchange", parameters.path("exchange").asText("")));
         var run = runs.startInternalBatch(job.getDataSource(), job, trigger, CALCULATE_WORKFLOW);
         int statements = 0, inserted = 0, unchanged = 0;
         try {
-            for (String selected : symbols) {
+            for (var listing : listings) {
                 var result = actualRatios.calculate(
-                        new HistoricalFinancialMetricService.Request(selected, start, end));
+                        new HistoricalFinancialMetricService.Request(
+                                (String) listing.get("symbol"), start, end, (String) listing.get("exchange")));
                 statements += result.sourceStatements(); inserted += result.inserted();
                 unchanged += result.unchanged();
             }
             var audit = mapper.createObjectNode().put("workflow", CALCULATE_WORKFLOW)
                     .put("calculationVersion", "historical-actual-ratios-v1")
-                    .put("securities", symbols.size()).put("sourceStatements", statements)
+                    .put("securities", listings.size()).put("sourceStatements", statements)
                     .put("inserted", inserted).put("unchanged", unchanged)
                     .put("startDate", start.toString()).put("endDate", end.toString());
             run.markWorkflowSuccess(audit, Instant.now(), inserted + unchanged, inserted, 0);

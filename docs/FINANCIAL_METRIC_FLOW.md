@@ -21,7 +21,7 @@ Có ít nhất một đầu vào nhưng mẫu số thiếu, bằng 0 hoặc âm:
 (API: `valueText`), quality WARNING. So sánh và bộ lọc trả `metricState=NOT_COMPUTABLE`; MISSING
 nghĩa là chưa có dòng chỉ số nào. Dữ liệu cũ cần chạy lại job/recalculate để có các dòng này.
 
-Job chấp nhận symbol (bỏ trống: các mã có báo cáo canonical), startDate (mặc định
+Job chấp nhận symbol (bỏ trống: các mã có báo cáo canonical), exchange (bắt buộc khi mã có trên nhiều sàn, thiếu thì trả 409), startDate (mặc định
 2016-01-01), endDate (mặc định hôm nay Việt Nam). Mỗi security có transaction và lock
 của calculator; lỗi sau một security được audit FAILED, replay idempotent cho phần
 đã commit. Không gọi LLM/Python để sinh tỷ lệ và không biến thiếu denominator thành 0.

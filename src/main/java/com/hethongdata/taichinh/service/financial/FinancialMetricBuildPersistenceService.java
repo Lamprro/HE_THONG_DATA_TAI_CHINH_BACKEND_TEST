@@ -43,6 +43,8 @@ public class FinancialMetricBuildPersistenceService {
             if (!"RATIO".equals(raw.getEntityType())) throw new IllegalArgumentException("Batch contains non-RATIO payload");
             var rows = parseRatios(raw.getPayload(), raw.getSourceSymbol());
             var security = metricRepo.findSecurityCompanyBySymbol(raw.getSourceSymbol());
+            if (raw.getSecurityId() != null && security.size() > 1)
+                security = security.stream().filter(row -> raw.getSecurityId().equals(row.get("id"))).toList();
             if (security.size() != 1 || security.getFirst().get("company_id") == null)
                 throw new IllegalArgumentException("Missing company/security mapping");
             UUID securityId = (UUID) security.getFirst().get("id");

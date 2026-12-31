@@ -15,6 +15,9 @@ public interface FinancialMetricJpaRepository extends JpaRepository<FinancialSta
   @Query(value = "SELECT id,company_id FROM securities WHERE upper(symbol)=upper(:symbol)", nativeQuery = true)
   List<Map<String, Object>> findSecurityCompanyBySymbol(String symbol);
 
+  @Query(value = "SELECT id,company_id FROM securities WHERE upper(symbol)=upper(:symbol) AND exchange=upper(:exchange)", nativeQuery = true)
+  List<Map<String, Object>> findSecurityCompany(String symbol, String exchange);
+
   @Query(value = "SELECT id FROM companies WHERE id=:companyId FOR UPDATE", nativeQuery = true)
   UUID lockCompanyForUpdate(UUID companyId);
 
@@ -154,9 +157,9 @@ public interface FinancialMetricJpaRepository extends JpaRepository<FinancialSta
       String calculationKey);
 
   @Query(value = """
-        SELECT DISTINCT s.symbol FROM securities s
+        SELECT DISTINCT s.symbol,s.exchange FROM securities s
         JOIN financial_statements f ON f.security_id=s.id
-        WHERE f.is_current AND f.is_canonical ORDER BY s.symbol
+        WHERE f.is_current AND f.is_canonical ORDER BY s.symbol,s.exchange
         """, nativeQuery = true)
-  List<String> findDistinctSymbolsWithStatements();
+  List<Map<String, Object>> findListingsWithStatements();
 }

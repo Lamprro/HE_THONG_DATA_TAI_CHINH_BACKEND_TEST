@@ -1,6 +1,7 @@
 package com.hethongdata.taichinh.service.financial;
 
 import com.hethongdata.taichinh.repository.jpa.financial.FinancialQualityQueryRepository;
+import com.hethongdata.taichinh.service.user.UserReadSupport;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
@@ -11,8 +12,11 @@ import org.springframework.stereotype.Service;
 public class FinancialDataQualityService {
  private final FinancialQualityQueryRepository qualityRepo;
 
- public FinancialDataQualityService(FinancialQualityQueryRepository qualityRepo) {
+ private final UserReadSupport read;
+
+ public FinancialDataQualityService(FinancialQualityQueryRepository qualityRepo, UserReadSupport read) {
   this.qualityRepo = qualityRepo;
+  this.read = read;
  }
 
  public Map<String, Object> status(String symbol) {
@@ -48,14 +52,15 @@ public class FinancialDataQualityService {
    statementType = gapType.substring("STATEMENT:".length()).trim();
    gapType = "STATEMENT";
   }
+  UserReadSupport.option(gapType, Set.of("PRICE", "STATEMENT", "METRIC"));
+  statementType = UserReadSupport.option(statementType, Set.of("BALANCE_SHEET", "INCOME_STATEMENT", "CASH_FLOW"));
   ZoneId vnZone = ZoneId.of("Asia/Ho_Chi_Minh");
   LocalDate end = (to != null) ? to : LocalDate.now(vnZone);
   LocalDate start = (from != null) ? from : end.minusYears(1);
 
-  List<UUID> securityIds = qualityRepo.findSecurityIds(symbol, exchange);
-  if (securityIds.isEmpty())
-   throw new IllegalArgumentException("Symbol not found: " + symbol + (exchange != null ? " on " + exchange : ""));
-  UUID securityId = securityIds.getFirst();
+  var listing = read.resolve(symbol, exchange);
+  UUID securityId = UUID.fromString(listing.get("id").toString());
+  String listedOn = listing.get("exchange").toString();
 
   if ("PRICE".equals(gapType)) {
    List<LocalDate> calendar = qualityRepo.findVNIndexCalendar(start, end);
@@ -69,13 +74,13 @@ public class FinancialDataQualityService {
    for (LocalDate d : calendar) {
     if (!existing.contains(d)) {
      missingDates.add(d.toString());
-     gapList.add(Map.of("date", d.toString(), "reason", "MISSING_CANONICAL_DAILY_PRICE"));
+     gapList.add(Map.of("date", d.toString(), "exchange", listedOn, "reason", "MISSING_CANONICAL_DAILY_PRICE"));
     }
    }
 
    Map<String, Object> resp = new LinkedHashMap<>();
    resp.put("symbol", symbol);
-   if (exchange != null && !exchange.isBlank()) resp.put("exchange", exchange.trim().toUpperCase());
+   resp.put("exchange", listedOn);
    resp.put("type", "PRICE");
    resp.put("from", start.toString());
    resp.put("to", end.toString());
@@ -98,6 +103,7 @@ public class FinancialDataQualityService {
      gap.put("fiscalYear", row.get("fiscal_year"));
      gap.put("periodType", row.get("period_type"));
      gap.put("endDate", row.get("end_date").toString());
+     gap.put("exchange", listedOn);
      gap.put("reason", statementType != null && !statementType.isBlank()
          ? "MISSING_CANONICAL_" + statementType.trim().toUpperCase()
          : "MISSING_CANONICAL_STATEMENT");
@@ -107,7 +113,7 @@ public class FinancialDataQualityService {
 
    Map<String, Object> resp = new LinkedHashMap<>();
    resp.put("symbol", symbol);
-   if (exchange != null && !exchange.isBlank()) resp.put("exchange", exchange.trim().toUpperCase());
+   resp.put("exchange", listedOn);
    resp.put("type", "STATEMENT");
    if (statementType != null && !statementType.isBlank()) resp.put("statementType", statementType.trim().toUpperCase());
    resp.put("from", start.toString());
@@ -117,12 +123,16 @@ public class FinancialDataQualityService {
    resp.put("gaps", gapList);
    return resp;
   } else {
-   List<Map<String, Object>> metricRows = qualityRepo.findMissingMetricRows(start, end, securityId);
+   List<Map<String, Object>> metricRows = qualityRepo.findMissingMetricRows(start, end, securityId).stream().map(row -> {
+    Map<String, Object> gap = new LinkedHashMap<>(row);
+    gap.put("exchange", listedOn);
+    return gap;
+   }).toList();
    int totalPeriods = qualityRepo.countTotalFinancialPeriods(start, end);
 
    Map<String, Object> resp = new LinkedHashMap<>();
    resp.put("symbol", symbol);
-   if (exchange != null && !exchange.isBlank()) resp.put("exchange", exchange.trim().toUpperCase());
+   resp.put("exchange", listedOn);
    resp.put("type", "METRIC");
    resp.put("from", start.toString());
    resp.put("to", end.toString());

@@ -10,13 +10,18 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Derives and stores ratios and year-on-year growth for actual reported quarters. */
 @Service
 public class HistoricalFinancialMetricService {
-    public record Request(String symbol,LocalDate startDate,LocalDate endDate) {}
+    /** exchange is needed only when the symbol is listed on more than one. */
+    public record Request(String symbol,LocalDate startDate,LocalDate endDate,String exchange) {
+        public Request(String symbol,LocalDate startDate,LocalDate endDate) {this(symbol,startDate,endDate,null);}
+    }
     public record Result(int sourceStatements,int inserted,int unchanged) {}
     private record Actual(UUID statement,UUID company,UUID security,UUID period,Long source,
             UUID raw,UUID version,String type,String scope,String basis,SourcePoint point) {}
@@ -46,7 +51,11 @@ public class HistoricalFinancialMetricService {
                 || request.endDate()==null || request.startDate().isAfter(request.endDate())
                 || request.endDate().isAfter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))))
             throw new IllegalArgumentException("Choose a security and a valid actual-data date range");
-        var securities=metricRepo.findSecurityCompanyBySymbol(request.symbol());
+        var securities=request.exchange()==null || request.exchange().isBlank()
+                ? metricRepo.findSecurityCompanyBySymbol(request.symbol())
+                : metricRepo.findSecurityCompany(request.symbol(),request.exchange().trim());
+        if (securities.size()>1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Security is ambiguous; specify exchange");
         if (securities.size()!=1) throw new IllegalArgumentException("Unknown security");
         UUID security=(UUID)securities.getFirst().get("id");
         UUID company=(UUID)securities.getFirst().get("company_id");

@@ -60,12 +60,12 @@ public interface TrainingQualityQueryRepository extends JpaRepository<MarketPric
   int updateFinancialStatementMetadata(String periodBasis, String evidenceJson, UUID statementId);
 
   @Query(value = """
-        SELECT se.symbol,count(m.id) FILTER(WHERE m.is_canonical) daily_prices,
+        SELECT se.symbol,se.exchange,count(m.id) FILTER(WHERE m.is_canonical) daily_prices,
         min(m.price_timestamp) FILTER(WHERE m.is_canonical) first_price,max(m.price_timestamp) FILTER(WHERE m.is_canonical) last_price,
         count(m.id) FILTER(WHERE m.is_canonical AND m.adjusted_close IS NULL) missing_adjusted_close,
         count(m.id) FILTER(WHERE m.is_canonical AND m.price_basis='UNKNOWN') unknown_price_basis,
         count(m.id) FILTER(WHERE m.is_canonical AND m.foreign_raw_payload_id IS NOT NULL) foreign_source_days
-        FROM securities se LEFT JOIN market_prices m ON m.security_id=se.id AND m.interval_code='1d' GROUP BY se.id ORDER BY se.symbol
+        FROM securities se LEFT JOIN market_prices m ON m.security_id=se.id AND m.interval_code='1d' GROUP BY se.id ORDER BY se.symbol,se.exchange
         """, nativeQuery = true)
   List<Map<String, Object>> findCoverageSecurities();
 

@@ -25,24 +25,13 @@ public interface FinancialQualityQueryRepository extends JpaRepository<Financial
     Map<String, Object> findStatementStatusCounts(String symbol);
 
     @Query(value = """
-        SELECT se.symbol,count(s.id) AS canonical_statements,
+        SELECT se.symbol,se.exchange,count(s.id) AS canonical_statements,
          count(s.id) FILTER(WHERE s.published_at IS NULL) AS missing_publication,
          count(s.id) FILTER(WHERE s.report_scope IS NULL OR s.report_scope='UNKNOWN') AS missing_scope
         FROM securities se JOIN financial_statements s ON s.security_id=se.id AND s.is_current AND s.is_canonical
-        GROUP BY se.id,se.symbol ORDER BY se.symbol
+        GROUP BY se.id,se.symbol,se.exchange ORDER BY se.symbol,se.exchange
         """, nativeQuery = true)
     List<Map<String, Object>> findCoverage();
-
-    default List<UUID> findSecurityIds(String symbol, String exchange) {
-        return findSecurityIdsOnExchange(symbol, exchange == null || exchange.isBlank() ? "" : exchange.trim());
-    }
-
-    @Query(value = """
-            SELECT id FROM securities WHERE upper(symbol)=upper(:symbol)
-            AND (:exchange='' OR upper(exchange)=upper(:exchange))
-            ORDER BY CASE WHEN is_active THEN 0 ELSE 1 END, id
-            """, nativeQuery = true)
-    List<UUID> findSecurityIdsOnExchange(String symbol, String exchange);
 
     default List<LocalDate> findVNIndexCalendar(LocalDate start, LocalDate end) {
         return findIndexDates(start, end).stream().map(Date::toLocalDate).toList();
